@@ -1,0 +1,37 @@
+name: Apply Z3a capture patch
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'migration/z3a-shine.patch.gz.b64'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply Z3a source patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f migration/z3a-shine.patch.gz.b64 ]; then
+            echo 'patch already consumed'
+            exit 0
+          fi
+          base64 -d migration/z3a-shine.patch.gz.b64 | gzip -d > /tmp/z3a.patch
+          patch -p0 < /tmp/z3a.patch
+          rm -f migration/z3a-shine.patch.gz.b64
+          rmdir migration 2>/dev/null || true
+          git config user.name 'Shine Z3a Importer'
+          git config user.email 'actions@users.noreply.github.com'
+          git add Shine migration
+          git commit -m 'feat: add Z3a CN S2S capture tracing'
+          git push origin HEAD:main
