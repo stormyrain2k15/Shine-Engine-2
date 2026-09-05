@@ -1,0 +1,126 @@
+function(shine_add_test name source)
+    add_executable(${name} ${source})
+    target_link_libraries(${name} PRIVATE ShineCommon ${ARGN})
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+shine_add_test(TW2012OpcodeTests Protocol/TW2012OpcodeTests.cpp)
+shine_add_test(FrameCodecTests Protocol/FrameCodecTests.cpp ShineProtocol)
+shine_add_test(XorCipherTests Protocol/XorCipherTests.cpp ShineProtocol)
+shine_add_test(TW2012LoginPacketTests Protocol/TW2012LoginPacketTests.cpp ShineProtocol)
+
+add_executable(LoginSessionTests Login/LoginSessionTests.cpp)
+target_link_libraries(LoginSessionTests PRIVATE ShineCommon ShineProtocol ShineLoginCore)
+target_include_directories(LoginSessionTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/Login")
+add_test(NAME LoginSessionTests COMMAND LoginSessionTests)
+
+add_executable(SqlServerAccountRepositoryTests Persistence/SqlServerAccountRepositoryTests.cpp)
+target_link_libraries(SqlServerAccountRepositoryTests PRIVATE ShineCommon ShineProtocol ShineLoginCore ShinePersistence)
+target_include_directories(SqlServerAccountRepositoryTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME SqlServerAccountRepositoryTests COMMAND SqlServerAccountRepositoryTests)
+
+add_executable(TW2012LoginSessionTests TW2012/LoginSessionTests.cpp)
+target_link_libraries(TW2012LoginSessionTests PRIVATE ShineCommon ShineProtocol ShineTW2012LoginCore)
+target_include_directories(TW2012LoginSessionTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/TW2012")
+add_test(NAME TW2012LoginSessionTests COMMAND TW2012LoginSessionTests)
+
+add_executable(TW2012InboundFrameStreamTests TW2012/InboundFrameStreamTests.cpp)
+target_link_libraries(TW2012InboundFrameStreamTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012InboundFrameStreamTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012InboundFrameStreamTests COMMAND TW2012InboundFrameStreamTests)
+
+add_executable(TW2012ClientRequestTraceTests TW2012/ClientRequestTraceTests.cpp)
+target_link_libraries(TW2012ClientRequestTraceTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012ClientRequestTraceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ClientRequestTraceTests COMMAND TW2012ClientRequestTraceTests)
+
+add_executable(TW2012AvatarPacketTests TW2012/AvatarPacketTests.cpp)
+target_link_libraries(TW2012AvatarPacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012AvatarPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012AvatarPacketTests COMMAND TW2012AvatarPacketTests)
+
+add_executable(TW2012CharacterLoginPacketTests TW2012/CharacterLoginPacketTests.cpp)
+target_link_libraries(TW2012CharacterLoginPacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012CharacterLoginPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012CharacterLoginPacketTests COMMAND TW2012CharacterLoginPacketTests)
+
+add_executable(TW2012ZonePacketTests TW2012/ZonePacketTests.cpp)
+target_link_libraries(TW2012ZonePacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012ZonePacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ZonePacketTests COMMAND TW2012ZonePacketTests)
+
+add_executable(TW2012ZoneS2SPacketTests TW2012/ZoneS2SPacketTests.cpp)
+target_link_libraries(TW2012ZoneS2SPacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012ZoneS2SPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ZoneS2SPacketTests COMMAND TW2012ZoneS2SPacketTests)
+
+add_executable(TW2012ZoneConfigTests TW2012/ZoneConfigTests.cpp)
+target_link_libraries(TW2012ZoneConfigTests PRIVATE ShineCommon ShineTW2012ZoneCore)
+target_include_directories(TW2012ZoneConfigTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ZoneConfigTests COMMAND TW2012ZoneConfigTests)
+
+add_executable(TW2012ZoneSessionTests TW2012/ZoneSessionTests.cpp)
+target_link_libraries(TW2012ZoneSessionTests PRIVATE ShineCommon ShineProtocol ShineTW2012ZoneCore)
+target_include_directories(TW2012ZoneSessionTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ZoneSessionTests COMMAND TW2012ZoneSessionTests)
+
+add_executable(TW2012S2SPacketTests TW2012/S2SPacketTests.cpp)
+target_link_libraries(TW2012S2SPacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012S2SPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012S2SPacketTests COMMAND TW2012S2SPacketTests)
+
+add_executable(TW2012AvatarCreateS2SPacketTests TW2012/AvatarCreateS2SPacketTests.cpp)
+target_link_libraries(TW2012AvatarCreateS2SPacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012AvatarCreateS2SPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012AvatarCreateS2SPacketTests COMMAND TW2012AvatarCreateS2SPacketTests)
+
+add_executable(TW2012AvatarCreateHandlerTests TW2012/AvatarCreateHandlerTests.cpp)
+target_link_libraries(TW2012AvatarCreateHandlerTests PRIVATE ShineCommon ShineProtocol ShineTW2012CharacterCore)
+target_include_directories(TW2012AvatarCreateHandlerTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012AvatarCreateHandlerTests COMMAND TW2012AvatarCreateHandlerTests)
+
+add_executable(TW2012AvatarCreateBridgeTests TW2012/AvatarCreateBridgeTests.cpp)
+target_link_libraries(TW2012AvatarCreateBridgeTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
+target_include_directories(TW2012AvatarCreateBridgeTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012AvatarCreateBridgeTests COMMAND TW2012AvatarCreateBridgeTests)
+
+add_executable(TW2012CharacterLoginBridgeTests TW2012/CharacterLoginBridgeTests.cpp)
+target_link_libraries(TW2012CharacterLoginBridgeTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
+target_include_directories(TW2012CharacterLoginBridgeTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012CharacterLoginBridgeTests COMMAND TW2012CharacterLoginBridgeTests)
+
+add_executable(TW2012CharacterServiceTests TW2012/CharacterServiceTests.cpp)
+target_link_libraries(TW2012CharacterServiceTests PRIVATE ShineCommon ShineProtocol ShineTW2012CharacterCore)
+target_include_directories(TW2012CharacterServiceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012CharacterServiceTests COMMAND TW2012CharacterServiceTests)
+
+add_executable(TW2012CharacterRepositoryTests TW2012/CharacterRepositoryTests.cpp)
+target_link_libraries(TW2012CharacterRepositoryTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
+target_include_directories(TW2012CharacterRepositoryTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012CharacterRepositoryTests COMMAND TW2012CharacterRepositoryTests)
+
+add_executable(TW2012LoginConfigTests TW2012/LoginConfigTests.cpp)
+target_link_libraries(TW2012LoginConfigTests PRIVATE ShineCommon ShineTW2012LoginCore)
+target_include_directories(TW2012LoginConfigTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012LoginConfigTests COMMAND TW2012LoginConfigTests)
+
+add_executable(TW2012SqlServerAccountRepositoryTests TW2012/SqlServerAccountRepositoryTests.cpp)
+target_link_libraries(TW2012SqlServerAccountRepositoryTests PRIVATE
+    ShineCommon
+    ShineProtocol
+    ShineTW2012LoginCore
+    ShineTW2012LoginPersistence
+)
+target_include_directories(TW2012SqlServerAccountRepositoryTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012SqlServerAccountRepositoryTests COMMAND TW2012SqlServerAccountRepositoryTests)
+
+add_executable(TW2012WorldManagerTests TW2012/WorldManagerTests.cpp)
+target_link_libraries(TW2012WorldManagerTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
+target_include_directories(TW2012WorldManagerTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012WorldManagerTests COMMAND TW2012WorldManagerTests)
+
+add_executable(TW2012ShnFileChecksumTests TW2012/ShnFileChecksumTests.cpp)
+target_link_libraries(TW2012ShnFileChecksumTests PRIVATE ShineCommon ShineTW2012ZoneCore)
+target_include_directories(TW2012ShnFileChecksumTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ShnFileChecksumTests COMMAND TW2012ShnFileChecksumTests)

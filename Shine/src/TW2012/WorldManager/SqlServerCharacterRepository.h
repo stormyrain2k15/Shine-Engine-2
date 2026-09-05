@@ -1,0 +1,41 @@
+#pragma once
+
+#include "Persistence/OdbcEnvironment.h"
+#include "TW2012/WorldManager/CharacterRepository.h"
+
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+
+namespace Shine::TW2012::WorldManager {
+
+class SqlServerCharacterRepository final : public ICharacterRepository {
+public:
+    using DiagnosticSink = std::function<void(const std::string&)>;
+
+    explicit SqlServerCharacterRepository(
+        std::string connectionString,
+        DiagnosticSink diagnostics = {});
+
+    Result<std::vector<Protocol::TW2012::AvatarInformation>> List(
+        std::uint32_t accountId) override;
+
+    CharacterCreateResult Create(
+        std::uint32_t accountId,
+        std::uint8_t worldId,
+        const Protocol::TW2012::AvatarCreateRequest& request) override;
+
+private:
+    void LogDiagnostic(
+        SQLSMALLINT handleType,
+        SQLHANDLE handle,
+        std::string_view operation) const;
+
+    Persistence::OdbcEnvironment environment_;
+    std::string connectionString_;
+    DiagnosticSink diagnostics_;
+    std::mutex mutex_;
+};
+
+}

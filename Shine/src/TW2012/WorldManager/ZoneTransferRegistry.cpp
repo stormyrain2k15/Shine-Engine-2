@@ -1,0 +1,75 @@
+#include "TW2012/WorldManager/ZoneTransferRegistry.h"
+
+#include <algorithm>
+
+namespace Shine::TW2012::WorldManager {
+namespace {
+
+bool HasCharacterId(const std::array<Byte, 16>& characterId) {
+    return std::any_of(characterId.begin(), characterId.end(), [](Byte value) { return value != 0; });
+}
+
+}
+
+bool ZoneTransferRegistry::Prepare(
+    std::uint32_t accountId,
+    std::int32_t charNo,
+    const std::array<Byte, 16>& characterId) {
+    if (accountId == 0 || charNo <= 0 || !HasCharacterId(characterId)) return false;
+
+    std::scoped_lock lock(mutex_);
+    auto [it, inserted] = prepared_.emplace(
+        characterId,
+        PreparedTransfer{.accountId = accountId, .charNo = charNo});
+    if (!inserted) {
+        it->second = PreparedTransfer{.accountId = accountId, .charNo = charNo};
+    }
+    return true;
+}
+
+std::uint32_t ZoneTransferRegistry::NextRegistrationNumber() {
+    for (;;) {
+        const auto value = nextRegistrationNumber_++;
+        if (nextRegistrationNumber_ == 0 || nextRegistrationNumber_ == 0xFFFFFFFFu) {
+            nextRegistrationNumber_ = 1;
+        }
+        if (value != 0 && value != 0xFFFFFFFFu && !active_.contains(value)) return value;
+    }
+}
+
+std::optional<ZoneTransferRegistration> ZoneTransferRegistry::Register(
+    const std::array<Byte, 16>& characterId,
+    std::uint16_t worldManagerHandle,
+    std::uint16_t playerHandle) {
+    std::scoped_lock lock(mutex_);
+    const auto prepared = prepared_.find(characterId);
+    if (prepared == prepared_.end()) return std::nullopt;
+
+    ZoneTransferRegistration registration;
+    registration.accountId = prepared->second.accountId;
+    registration.charNo = prepared->second.charNo;
+    registration.characterId = characterId;
+    registration.worldManagerHandle = worldManagerHandle;
+    registration.playerHandle = playerHandle;
+    registration.userRegistrationNumber = NextRegistrationNumber();
+    registration.characterRegistrationNumber = NextRegistrationNumber();
+
+    active_[registration.characterRegistrationNumber] = registration;
+    prepared_.erase(prepared);
+    return registration;
+}
+
+std::optional<ZoneTransferRegistration> ZoneTransferRegistry::ValidateCharacterDataRequest(
+    std::uint32_t characterRegistrationNumber,
+    const std::array<Byte, 16>& characterId,
+    std::uint16_t playerHandle) const {
+    std::scoped_lock lock(mutex_);
+    const auto active = active_.find(characterRegistrationNumber);
+    if (active == active_.end()) return std::nullopt;
+    if (active->second.characterId != characterId || active->second.playerHandle != playerHandle) {
+        return std::nullopt;
+    }
+    return active->second;
+}
+
+}

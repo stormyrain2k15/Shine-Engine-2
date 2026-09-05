@@ -1,0 +1,197 @@
+#include "TW2012/Zone/Server.h"
+
+#include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/ClientRequestTrace.h"
+#include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/TW2012/XorCipher.h"
+#include "Protocol/TW2012/ZonePackets.h"
+#include "Protocol/TW2012/ZoneS2SPackets.h"
+#include "TW2012/Zone/PlayerSession.h"
+#include "TW2012/Zone/ShnFileChecksum.h"
+
+#include <array>
+#include <filesystem>
+#include <iomanip>
+#include <iostream>
+#include <random>
+#include <sstream>
+#include <thread>
+
+namespace Shine::TW2012::Zone {
+
+std::uint16_t Server::MakeXorPosition() {
+    thread_local std::mt19937 generator(std::random_device{}());
+    std::uniform_int_distribution<unsigned> distribution(
+        0, static_cast<unsigned>(Protocol::TW2012::XorCipher::kTableSize - 1));
+    return static_cast<std::uint16_t>(distribution(generator));
+}
+
+std::uint16_t Server::NextPlayerHandle() {
+    for (;;) {
+        const auto value = nextPlayerHandle_.fetch_add(1);
+        const auto handle = static_cast<std::uint16_t>(value & 0xFFFFU);
+        if (handle != 0 && handle != 0xFFFFU) return handle;
+    }
+}
+
+Server::Server(const Config& config)
+    : config_(config),
+      worldManager_(config_),
+      playerServer_(config_.playerBindAddress, config_.playerPort) {}
+
+void Server::Run() {
+    Log("accepting TW2012 zone player connections on " +
+        config_.playerBindAddress + ':' + std::to_string(config_.playerPort));
+    Log("WMS target=" + config_.worldManagerHost + ':' +
+        std::to_string(config_.worldManagerPort) + " identity=6->5 world=" +
+        std::to_string(config_.worldId) + " zone=" + std::to_string(config_.zoneId));
+    Log("SHN file check root=" + std::filesystem::absolute(config_.shnDataRoot).string() +
+        " files=" + std::to_string(kCheckedShnFileCount));
+
+    for (;;) {
+        auto accepted = playerServer_.Accept();
+        if (!accepted.ok()) {
+            Log("player accept failed: " + accepted.error());
+            continue;
+        }
+
+        std::thread([this, connection = std::move(accepted).value()]() mutable {
+            ServePlayer(std::move(connection));
+        }).detach();
+    }
+}
+
+void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
+    using namespace Protocol::TW2012;
+
+    const auto xorPosition = MakeXorPosition();
+    PlayerSession session(xorPosition);
+    Log("player connected; sending SEED_ACK");
+
+    auto started = session.Start();
+    if (!started.ok()) {
+        Log("player session start failed: " + started.error());
+        connection->Close();
+        Log("player disconnected");
+        return;
+    }
+
+    auto seedAck = Protocol::DecodeFrame(started.value());
+    if (!seedAck.ok()) {
+        Log("internal SEED_ACK decode failed: " + seedAck.error());
+        connection->Close();
+        Log("player disconnected");
+        return;
+    }
+
+    Log(FormatServerTransmitTrace(seedAck.value(), started.value()));
+    connection->Send(started.value());
+    if (!connection->IsOpen()) {
+        Log("SEED_ACK send failed");
+        Log("player disconnected");
+        return;
+    }
+    Log("SEED_ACK sent xor_position=" + std::to_string(xorPosition) +
+        "; awaiting encrypted request");
+
+    std::array<Byte, 4096> buffer{};
+    while (connection->IsOpen()) {
+        auto received = connection->Receive(buffer);
+        if (!received.ok()) {
+            Log("player receive failed: " + received.error());
+            break;
+        }
+        if (received.value() == 0) break;
+
+        const ByteView raw(buffer.data(), received.value());
+        Log(FormatClientRawTrace(raw));
+
+        auto update = session.Push(raw);
+        if (!update.ok()) {
+            Log("player protocol receive error: " + update.error());
+            connection->Close();
+            break;
+        }
+
+        for (const auto& frame : update.value().frames) {
+            Log(FormatClientRequestTrace(frame));
+            Log(FormatClientPayloadTrace(frame, false));
+
+            std::ostringstream opcodeText;
+            opcodeText << "player opcode=0x" << std::hex << std::uppercase
+                       << static_cast<unsigned>(frame.opcode)
+                       << " payload=" << std::dec << frame.payload.size();
+            Log(opcodeText.str());
+
+            if (frame.opcode != kMapLoginRequest.wire) continue;
+
+            auto request = ParseMapLoginRequest(frame.payload);
+            if (!request.ok()) {
+                Log("MAP_LOGIN_REQ parse error: " + request.error() +
+                    "; no MAP_LOGIN_ACK emitted");
+                continue;
+            }
+
+            Log("MAP_LOGIN_REQ wldmanhandle=" +
+                std::to_string(request.value().worldManagerHandle) +
+                " charid=" + request.value().characterIdText +
+                " checksum_bytes=" +
+                std::to_string(request.value().checksum.size()));
+
+            const auto checksumRoot = std::filesystem::path(config_.shnDataRoot);
+            auto checksum = ValidateShnFileChecksums(checksumRoot, request.value().checksum);
+            if (!checksum.ok()) {
+                Log("MAP_LOGIN file check ERROR: " + checksum.error() +
+                    "; fail-closed; MAP_LOGIN_ACK not emitted");
+                connection->Close();
+                break;
+            }
+            if (checksum.value().mismatch) {
+                const auto& mismatch = *checksum.value().mismatch;
+                Log("MAP_LOGIN file check MISMATCH index=" +
+                    std::to_string(mismatch.index) +
+                    " file=" + mismatch.fileName +
+                    " client=" + mismatch.expectedClientHash +
+                    " server=" + mismatch.serverHash +
+                    "; fail-closed; MAP_LOGIN_ACK not emitted");
+                connection->Close();
+                break;
+            }
+            Log("MAP_LOGIN file check PASS files=" + std::to_string(kCheckedShnFileCount));
+
+            ZoneCharacterLoginKey login;
+            login.worldManagerHandle = request.value().worldManagerHandle;
+            login.characterId = request.value().characterId;
+            const auto playerHandle = NextPlayerHandle();
+
+            Log("WMS 0x104B NC_CHAR_REGISTNUMBER_REQ player=" +
+                std::to_string(playerHandle) +
+                " route_reg=4294967295 charid=" + request.value().characterIdText);
+            auto registration = worldManager_.BeginCharacterTransfer(playerHandle, login);
+            if (!registration.ok()) {
+                Log("WMS character transfer failed: " + registration.error() +
+                    "; MAP_LOGIN_ACK not emitted");
+                connection->Close();
+                break;
+            }
+
+            Log("WMS 0x104C NC_CHAR_REGISTNUMBER_ACK userReg=" +
+                std::to_string(registration.value().userRegistrationNumber) +
+                " charReg=" + std::to_string(registration.value().characterRegistrationNumber));
+            Log("WMS 0x101C NC_CHAR_ZONE_CHARDATA_REQ sent player=" +
+                std::to_string(playerHandle) +
+                " charReg=" + std::to_string(registration.value().characterRegistrationNumber) +
+                "; Z3 boundary reached; awaiting exact BASE/SHAPE path; MAP_LOGIN_ACK not emitted");
+        }
+    }
+
+    Log("player disconnected");
+    connection->Close();
+}
+
+void Server::Log(const std::string& message) {
+    std::scoped_lock lock(logMutex_);
+    std::cerr << "[tw2012-zone] " << message << '\n' << std::flush;
+}
+
+}

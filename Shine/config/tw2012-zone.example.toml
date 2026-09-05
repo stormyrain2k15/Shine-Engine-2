@@ -1,0 +1,10 @@
+# TW2012 Zone player endpoint and internal WMS route.
+player_bind_address = "127.0.0.1"
+player_port = 9120
+world_manager_host = "127.0.0.1"
+world_manager_port = 9115
+world_id = 0
+zone_id = 0
+# Original 2012 server layout uses ../9Data/Hero. Point this at the
+# Sweet Alliance server SHNs that correspond to the client ResourceSystem.
+shn_data_root = "../9Data/Hero"

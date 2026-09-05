@@ -1,0 +1,148 @@
+#include "TestSupport.h"
+#include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/S2SPackets.h"
+
+int main() {
+    using namespace Shine;
+    using namespace Shine::Protocol;
+    using namespace Shine::Protocol::TW2012;
+
+    CHECK(kS2SConnectionReady.wire == 0x0801);
+    CHECK(kS2SConnectionRequest.wire == 0x0802);
+    CHECK(kS2SConnectionAck.wire == 0x0803);
+    CHECK(kS2SHeartbeatRequest.wire == 0x0804);
+    CHECK(kS2SHeartbeatAck.wire == 0x0805);
+    CHECK(kUserAvatarListRequest.wire == 0x0C12);
+    CHECK(kUserAvatarInfoAck.wire == 0x0C13);
+
+    const S2SConnectionRequest request{
+        .echoData = 0,
+        .serverToId = 2,
+        .serverFromId = 5,
+        .serverFromWorldNum = 0,
+        .serverFromZoneNum = 0,
+    };
+
+    const auto payload = EncodeS2SConnectionRequest(request);
+    CHECK(payload == ByteVector({0x00, 0x02, 0x05, 0x00, 0x00, 0x07, 0x00}));
+
+    const auto encodedRequest = EncodeFrame(Frame{kS2SConnectionRequest.wire, payload});
+    CHECK(encodedRequest.ok());
+    if (encodedRequest.ok()) {
+        CHECK(encodedRequest.value() == ByteVector({0x09, 0x02, 0x08, 0x00, 0x02, 0x05, 0x00, 0x00, 0x07, 0x00}));
+    }
+
+    const auto readyPayload = EncodeS2SConnectionReady();
+    CHECK(readyPayload.empty());
+    const auto encodedReady = EncodeFrame(Frame{kS2SConnectionReady.wire, readyPayload});
+    CHECK(encodedReady.ok());
+    if (encodedReady.ok()) {
+        CHECK(encodedReady.value() == ByteVector({0x02, 0x01, 0x08}));
+    }
+
+    const auto ackPayload = EncodeS2SConnectionAck(0);
+    CHECK(ackPayload == ByteVector({0x00, 0x00, 0x00}));
+    const auto encodedAck = EncodeFrame(Frame{kS2SConnectionAck.wire, ackPayload});
+    CHECK(encodedAck.ok());
+    if (encodedAck.ok()) {
+        CHECK(encodedAck.value() == ByteVector({0x05, 0x03, 0x08, 0x00, 0x00, 0x00}));
+    }
+
+    const auto heartbeatRequest = EncodeFrame(Frame{kS2SHeartbeatRequest.wire, {}});
+    CHECK(heartbeatRequest.ok());
+    if (heartbeatRequest.ok()) {
+        CHECK(heartbeatRequest.value() == ByteVector({0x02, 0x04, 0x08}));
+    }
+
+    const auto heartbeatAck = EncodeFrame(Frame{kS2SHeartbeatAck.wire, {}});
+    CHECK(heartbeatAck.ok());
+    if (heartbeatAck.ok()) {
+        CHECK(heartbeatAck.value() == ByteVector({0x02, 0x05, 0x08}));
+    }
+
+    const auto decoded = DecodeS2SConnectionRequest(payload, 2);
+    CHECK(decoded.ok());
+    if (decoded.ok()) {
+        CHECK(decoded.value().echoData == 0);
+        CHECK(decoded.value().serverToId == 2);
+        CHECK(decoded.value().serverFromId == 5);
+        CHECK(decoded.value().serverFromWorldNum == 0);
+        CHECK(decoded.value().serverFromZoneNum == 0);
+        CHECK(decoded.value().key == 7);
+    }
+
+    auto shortPayload = payload;
+    shortPayload.pop_back();
+    CHECK(!DecodeS2SConnectionRequest(shortPayload, 2).ok());
+
+    auto wrongTarget = payload;
+    wrongTarget[1] = 3;
+    wrongTarget[5] = 8;
+    CHECK(!DecodeS2SConnectionRequest(wrongTarget, 2).ok());
+
+    auto badKey = payload;
+    badKey[5] = 6;
+    CHECK(!DecodeS2SConnectionRequest(badKey, 2).ok());
+
+    const AvatarListRequest avatarListRequest{
+        .sessionHandle = 0,
+        .accountId = 6,
+    };
+    const auto avatarListPayload = EncodeAvatarListRequest(avatarListRequest);
+    CHECK(avatarListPayload == ByteVector({0x00, 0x00, 0x06, 0x00, 0x00, 0x00}));
+
+    const auto avatarListFrame = EncodeFrame(Frame{kUserAvatarListRequest.wire, avatarListPayload});
+    CHECK(avatarListFrame.ok());
+    if (avatarListFrame.ok()) {
+        CHECK(avatarListFrame.value() == ByteVector({
+            0x08, 0x12, 0x0C, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00}));
+    }
+
+    const auto decodedAvatarList = DecodeAvatarListRequest(avatarListPayload);
+    CHECK(decodedAvatarList.ok());
+    if (decodedAvatarList.ok()) {
+        CHECK(decodedAvatarList.value().sessionHandle == 0);
+        CHECK(decodedAvatarList.value().accountId == 6);
+    }
+    CHECK(!DecodeAvatarListRequest(ByteVector({0x00, 0x00, 0x06})).ok());
+
+    const auto emptyInfo = ValidateAvatarInfoResponse(ByteVector({0x34, 0x12, 0x00}));
+    CHECK(emptyInfo.ok());
+    if (emptyInfo.ok()) {
+        CHECK(emptyInfo.value().sessionHandle == 0x1234);
+        CHECK(emptyInfo.value().avatarCount == 0);
+        CHECK(!emptyInfo.value().backendFailure);
+    }
+
+    const auto failurePayload = EncodeAvatarInfoFailure(0x1234);
+    CHECK(failurePayload == ByteVector({0x34, 0x12, 0xFF}));
+    const auto failedInfo = ValidateAvatarInfoResponse(failurePayload);
+    CHECK(failedInfo.ok());
+    if (failedInfo.ok()) {
+        CHECK(failedInfo.value().sessionHandle == 0x1234);
+        CHECK(failedInfo.value().avatarCount == 0xFF);
+        CHECK(failedInfo.value().backendFailure);
+    }
+
+    ByteVector oneAvatar(3 + 125, 0);
+    oneAvatar[0] = 0x34;
+    oneAvatar[1] = 0x12;
+    oneAvatar[2] = 1;
+    const auto oneInfo = ValidateAvatarInfoResponse(oneAvatar);
+    CHECK(oneInfo.ok());
+    if (oneInfo.ok()) {
+        CHECK(oneInfo.value().sessionHandle == 0x1234);
+        CHECK(oneInfo.value().avatarCount == 1);
+        CHECK(!oneInfo.value().backendFailure);
+    }
+
+    auto shortAvatarInfo = oneAvatar;
+    shortAvatarInfo.pop_back();
+    CHECK(!ValidateAvatarInfoResponse(shortAvatarInfo).ok());
+
+    ByteVector tooMany(3 + 6 * 125, 0);
+    tooMany[2] = 6;
+    CHECK(!ValidateAvatarInfoResponse(tooMany).ok());
+
+    return FinishTests("TW2012S2SPacketTests");
+}

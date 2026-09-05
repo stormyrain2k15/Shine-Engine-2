@@ -1,0 +1,11 @@
+bind_address = "127.0.0.1"
+port = 9010
+world_bind_address = "127.0.0.1"
+world_port = 9015
+log_level = "debug"
+login_procedure = "dbo.usp_User_loginGame_US"
+
+[[world]]
+id = 0
+name = "Sweet Alliance"
+status = 2

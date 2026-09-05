@@ -1,0 +1,29 @@
+#pragma once
+
+#include "Common/Result.h"
+#include "Protocol/Frame.h"
+
+#include <cstdint>
+#include <optional>
+
+namespace Shine::TW2012::WorldManager {
+
+class CharacterServiceHandshake {
+public:
+    explicit CharacterServiceHandshake(std::uint8_t worldId) noexcept;
+
+    [[nodiscard]] Result<std::optional<Protocol::Frame>> OnFrame(const Protocol::Frame& frame);
+    [[nodiscard]] bool ready() const noexcept;
+
+private:
+    enum class State {
+        AwaitReady,
+        AwaitAck,
+        Ready,
+    };
+
+    std::uint8_t worldId_{};
+    State state_{State::AwaitReady};
+};
+
+}

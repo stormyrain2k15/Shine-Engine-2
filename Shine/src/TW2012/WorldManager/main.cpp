@@ -1,0 +1,65 @@
+#include "Net/WinSockRuntime.h"
+#include "TW2012/WorldManager/CharacterServiceClient.h"
+#include "TW2012/WorldManager/Config.h"
+#include "TW2012/WorldManager/Server.h"
+
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <thread>
+
+int main(int argc, char** argv) {
+    try {
+        const std::filesystem::path configPath =
+            argc > 1 ? std::filesystem::path(argv[1])
+                     : std::filesystem::path("config/tw2012-worldmanager.toml");
+
+        std::cerr << "[tw2012-wm-build] C4-character-login-handoff\n" << std::flush;
+        std::cerr << "[tw2012-wm-startup] config load begin\n" << std::flush;
+        auto loaded = Shine::TW2012::WorldManager::LoadConfig(configPath);
+        if (!loaded.ok()) {
+            std::cerr << "TW2012 WorldManager configuration error: "
+                      << loaded.error() << '\n';
+            return 1;
+        }
+        const auto& config = loaded.value();
+        std::cerr << "[tw2012-wm-startup] config load complete\n" << std::flush;
+
+        std::cerr << "[tw2012-wm-startup] Winsock init begin\n" << std::flush;
+        Shine::Net::WinSockRuntime winsock;
+        std::cerr << "[tw2012-wm-startup] Winsock init complete\n" << std::flush;
+
+        Shine::TW2012::WorldManager::CharacterServiceClient characterService(
+            config,
+            [](const std::string& message) {
+                std::cerr << "[tw2012-wm-char] " << message << '\n' << std::flush;
+            });
+        std::thread([&characterService]() { characterService.Run(); }).detach();
+
+        std::cerr << "[tw2012-wm-startup] WorldManager server construct begin\n" << std::flush;
+        Shine::TW2012::WorldManager::Server server(config, characterService);
+        std::cerr << "[tw2012-wm-startup] WorldManager server construct complete\n" << std::flush;
+
+        std::cerr << "Shine TW2012 WorldManager\n"
+                  << "  world: " << static_cast<unsigned>(config.worldId) << '\n'
+                  << "  Login control: " << config.loginAddress << ':'
+                  << config.loginWorldPort << '\n'
+                  << "  Character S2S: " << config.characterHost << ':'
+                  << config.characterPort << '\n'
+                  << "  player bind: " << config.playerBindAddress << ':'
+                  << config.playerPort << '\n'
+                  << "  player advertise: " << config.playerHost << ':'
+                  << config.playerPort << '\n'
+                  << "  zone handoff: " << config.zoneHost << ':'
+                  << config.zonePort << '\n'
+                  << "  roster source: Character Service\n"
+                  << "  create source: Character Service\n"
+                  << "  diagnostic suppress GAMETIME_ACK: "
+                  << (config.suppressGameTimeAck ? "yes" : "no") << '\n' << std::flush;
+        server.Run();
+        return 0;
+    } catch (const std::exception& ex) {
+        std::cerr << "Shine TW2012 WorldManager fatal: " << ex.what() << '\n';
+        return 1;
+    }
+}

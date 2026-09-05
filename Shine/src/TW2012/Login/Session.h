@@ -1,0 +1,52 @@
+#pragma once
+
+#include "Net/IConnection.h"
+#include "Protocol/Frame.h"
+#include "TW2012/Login/AccountRepository.h"
+#include "TW2012/Login/WorldDirectory.h"
+#include "TW2012/Login/WorldTransferBroker.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace Shine::TW2012::Login {
+class Session {
+public:
+    using DiagnosticSink = std::function<void(const std::string&)>;
+
+    Session(Net::IConnection& connection,
+            IAccountRepository& accounts,
+            const WorldDirectory& worlds,
+            std::uint16_t xorPosition,
+            DiagnosticSink diagnostics = {},
+            IWorldTransferBroker* transfers = nullptr);
+
+    void OnConnected();
+    void OnTransportBytesReceived(std::size_t bytes);
+    void OnFrame(const Protocol::Frame& frame);
+
+    [[nodiscard]] bool authenticated() const noexcept { return authenticated_; }
+    [[nodiscard]] std::uint32_t accountId() const noexcept { return accountId_; }
+
+private:
+    void HandleLogin(const Protocol::Frame& frame);
+    void HandleWorldSelect(const Protocol::Frame& frame);
+    void SendWorldList(std::uint16_t opcode);
+    bool SendFrame(std::uint16_t opcode, ByteVector payload);
+    void CloseProtocol(const std::string& reason);
+    void Log(const std::string& message) const;
+
+    Net::IConnection& connection_;
+    IAccountRepository& accounts_;
+    const WorldDirectory& worlds_;
+    std::uint16_t xorPosition_{};
+    DiagnosticSink diagnostics_;
+    IWorldTransferBroker* transfers_{};
+    bool connected_{false};
+    bool authenticated_{false};
+    bool closed_{false};
+    std::uint32_t accountId_{};
+};
+}

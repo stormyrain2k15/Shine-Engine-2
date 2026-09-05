@@ -1,0 +1,65 @@
+#pragma once
+
+#include <cstdint>
+
+namespace Shine::Protocol::TW2012 {
+
+using Opcode = std::uint16_t;
+using NormalizedOpcode = std::uint16_t;
+
+enum class Evidence : std::uint8_t {
+    Proven,
+    StronglyImplied
+};
+
+struct OpcodeDef {
+    NormalizedOpcode normalized{};
+    Opcode wire{};
+    Evidence evidence{Evidence::StronglyImplied};
+};
+
+// The recovered emulator stores packet types as 0xDDCC where DD is the
+// department and CC is the command. The retail wire packs the department
+// into the high six bits of a 16-bit value, leaving ten command bits.
+constexpr Opcode ComposeWireOpcode(NormalizedOpcode normalized) noexcept {
+    const auto department = static_cast<Opcode>((normalized >> 8U) & 0x3FU);
+    const auto command = static_cast<Opcode>(normalized & 0x00FFU);
+    return static_cast<Opcode>((department << 10U) | command);
+}
+
+constexpr OpcodeDef Define(NormalizedOpcode normalized, Evidence evidence = Evidence::Proven) noexcept {
+    return OpcodeDef{normalized, ComposeWireOpcode(normalized), evidence};
+}
+
+inline constexpr OpcodeDef kSeedRequest             = Define(0x0206);
+inline constexpr OpcodeDef kSeedAck                 = Define(0x0207);
+inline constexpr OpcodeDef kGameTimeRequest         = Define(0x020D);
+inline constexpr OpcodeDef kGameTimeAck             = Define(0x020E, Evidence::StronglyImplied);
+inline constexpr OpcodeDef kVersionRequest          = Define(0x0301);
+inline constexpr OpcodeDef kXTrapRequest            = Define(0x0304);
+inline constexpr OpcodeDef kXTrapAck                = Define(0x0305);
+inline constexpr OpcodeDef kLoginFailAck            = Define(0x0309);
+inline constexpr OpcodeDef kLoginAck                = Define(0x030A);
+inline constexpr OpcodeDef kWorldSelectRequest      = Define(0x030B);
+inline constexpr OpcodeDef kWorldSelectAck          = Define(0x030C);
+inline constexpr OpcodeDef kLoginWorldRequest       = Define(0x030F);
+inline constexpr OpcodeDef kLoginWorldAck           = Define(0x0314);
+inline constexpr OpcodeDef kWorldStatusRequest      = Define(0x031B);
+inline constexpr OpcodeDef kWorldStatusAck          = Define(0x031C);
+inline constexpr OpcodeDef kTwLoginRequest          = Define(0x033D);
+inline constexpr OpcodeDef kTwPasswordCheckReq      = Define(0x033E);
+inline constexpr OpcodeDef kTwPasswordCheckAck      = Define(0x033F);
+inline constexpr OpcodeDef kTwIpBlockReq            = Define(0x0340);
+inline constexpr OpcodeDef kTwIpBlockAck            = Define(0x0341);
+inline constexpr OpcodeDef kCharacterLoginRequest   = Define(0x0401);
+inline constexpr OpcodeDef kCharacterLoginFailAck   = Define(0x0402);
+inline constexpr OpcodeDef kCharacterLoginAck       = Define(0x0403);
+inline constexpr OpcodeDef kAvatarCreateRequest     = Define(0x0501);
+inline constexpr OpcodeDef kAvatarCreateFailAck     = Define(0x0504);
+inline constexpr OpcodeDef kAvatarCreateSuccessAck  = Define(0x0506);
+inline constexpr OpcodeDef kMapLoginRequest         = Define(0x0601);
+// The compiled TW2012 Login build uses the legacy 0x0301 request / 0x0303
+// allowed-ACK pair. Do not replace this with the later generic USER 0x0367 ACK.
+inline constexpr OpcodeDef kVersionAllowedAck       = Define(0x0303);
+
+}

@@ -1,0 +1,89 @@
+#pragma once
+
+#include "Common/Bytes.h"
+#include "Common/Result.h"
+#include "Protocol/TW2012/AvatarPackets.h"
+#include "Protocol/TW2012/Opcodes.h"
+
+#include <cstdint>
+#include <string>
+
+namespace Shine::Protocol::TW2012 {
+
+inline constexpr OpcodeDef kS2SConnectionReady   = Define(0x0201);
+inline constexpr OpcodeDef kS2SConnectionRequest = Define(0x0202);
+inline constexpr OpcodeDef kS2SConnectionAck     = Define(0x0203);
+inline constexpr OpcodeDef kS2SHeartbeatRequest  = Define(0x0204);
+inline constexpr OpcodeDef kS2SHeartbeatAck      = Define(0x0205);
+inline constexpr OpcodeDef kUserAvatarListRequest = Define(0x0312);
+inline constexpr OpcodeDef kUserAvatarInfoAck     = Define(0x0313);
+inline constexpr OpcodeDef kAvatarCreateDataRequest    = Define(0x0502);
+inline constexpr OpcodeDef kAvatarCreateDataFailAck    = Define(0x0503);
+inline constexpr OpcodeDef kAvatarCreateDataSuccessAck = Define(0x0505);
+
+inline constexpr std::size_t kAvatarInformationRecordSize = 125;
+inline constexpr std::size_t kMaximumAvatarCount = 5;
+
+struct S2SConnectionRequest {
+    std::uint8_t echoData{};
+    std::uint8_t serverToId{};
+    std::uint8_t serverFromId{};
+    std::uint8_t serverFromWorldNum{};
+    std::uint8_t serverFromZoneNum{};
+    std::uint16_t key{};
+};
+
+struct AvatarListRequest {
+    std::uint16_t sessionHandle{};
+    std::uint32_t accountId{};
+};
+
+struct AvatarInfoResponseInfo {
+    std::uint16_t sessionHandle{};
+    std::uint8_t avatarCount{};
+    bool backendFailure{};
+};
+
+struct AvatarCreateDataRequest {
+    std::uint16_t sessionHandle{};
+    std::uint32_t accountId{};
+    std::uint8_t createWorld{};
+    std::uint8_t adminLevel{};
+    AvatarCreateRequest clientData;
+};
+
+struct AvatarCreateDataFailure {
+    std::uint16_t sessionHandle{};
+    std::string name;
+    std::uint16_t error{};
+};
+
+struct AvatarCreateDataSuccessInfo {
+    std::uint16_t sessionHandle{};
+    std::uint8_t avatarCount{};
+};
+
+[[nodiscard]] ByteVector EncodeS2SConnectionRequest(const S2SConnectionRequest& request);
+[[nodiscard]] Result<S2SConnectionRequest> DecodeS2SConnectionRequest(ByteView payload, std::uint8_t expectedServerId);
+[[nodiscard]] ByteVector EncodeS2SConnectionReady();
+[[nodiscard]] ByteVector EncodeS2SConnectionAck(std::uint8_t echoData);
+
+[[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
+[[nodiscard]] Result<AvatarListRequest> DecodeAvatarListRequest(ByteView payload);
+[[nodiscard]] ByteVector EncodeAvatarInfoFailure(std::uint16_t sessionHandle);
+[[nodiscard]] Result<AvatarInfoResponseInfo> ValidateAvatarInfoResponse(ByteView payload);
+
+[[nodiscard]] Result<ByteVector> EncodeAvatarCreateDataRequest(const AvatarCreateDataRequest& request);
+[[nodiscard]] Result<AvatarCreateDataRequest> DecodeAvatarCreateDataRequest(ByteView payload);
+[[nodiscard]] Result<ByteVector> EncodeAvatarCreateDataFailure(
+    std::uint16_t sessionHandle,
+    const std::string& name,
+    std::uint16_t error);
+[[nodiscard]] Result<AvatarCreateDataFailure> DecodeAvatarCreateDataFailure(ByteView payload);
+[[nodiscard]] Result<ByteVector> EncodeAvatarCreateDataSuccess(
+    std::uint16_t sessionHandle,
+    const AvatarInformation& avatar);
+[[nodiscard]] Result<AvatarCreateDataSuccessInfo> ValidateAvatarCreateDataSuccess(ByteView payload);
+[[nodiscard]] std::uint16_t CharacterCreateDatabaseError(std::int32_t result) noexcept;
+
+}
