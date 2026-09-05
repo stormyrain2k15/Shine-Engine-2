@@ -24,6 +24,7 @@ private:
     void Log(const std::string& message);
 
     Config config_;
+    ICharacterRepository& characters_;
     AvatarListHandler avatarList_;
     AvatarCreateHandler avatarCreate_;
     Net::TcpServer server_;
