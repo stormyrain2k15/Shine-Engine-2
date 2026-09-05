@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-zone.toml");
 
-        std::cerr << "[tw2012-zone-build] Z2-map-login-request\n" << std::flush;
+        std::cerr << "[tw2012-zone-build] Z3a-cn-s2s-capture\n" << std::flush;
         std::cerr << "[tw2012-zone-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::Zone::LoadConfig(configPath);
         if (!loaded.ok()) {

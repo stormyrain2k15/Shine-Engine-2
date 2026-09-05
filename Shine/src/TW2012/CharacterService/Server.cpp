@@ -2,6 +2,7 @@
 
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/S2SCaptureTrace.h"
 #include "TW2012/CharacterService/S2SSession.h"
 
 #include <algorithm>
@@ -42,31 +43,39 @@ void Server::Run() {
             continue;
         }
 
-        std::thread([this, connection = std::move(accepted).value()]() mutable {
-            ServeConnection(std::move(connection));
+        const auto connectionId = nextConnectionId_.fetch_add(1);
+        Log("CHAR-S2S conn=" + std::to_string(connectionId) + " accepted");
+        std::thread([this, connectionId, connection = std::move(accepted).value()]() mutable {
+            ServeConnection(connectionId, std::move(connection));
         }).detach();
     }
 }
 
-void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
+void Server::ServeConnection(
+    std::uint64_t connectionId,
+    std::unique_ptr<Net::TcpConnection> connection) {
     using namespace Protocol::TW2012;
+
+    const auto log = [this, connectionId](const std::string& message) {
+        Log("CHAR-S2S conn=" + std::to_string(connectionId) + ' ' + message);
+    };
 
     S2SSession session(config_.serverId);
 
     auto ready = session.OnAccepted();
     if (!ready.ok()) {
-        Log("S2S ready state failed: " + ready.error());
+        log("S2S ready state failed: " + ready.error());
         connection->Close();
         return;
     }
     auto encodedReady = Protocol::EncodeFrame(ready.value());
     if (!encodedReady.ok()) {
-        Log("S2S RDY encode failed: " + encodedReady.error());
+        log("S2S RDY encode failed: " + encodedReady.error());
         connection->Close();
         return;
     }
     connection->Send(encodedReady.value());
-    Log("S2S RDY sent");
+    log("S2S RDY sent");
 
     ByteVector pending;
     std::array<Byte, 4096> receiveBuffer{};
@@ -74,10 +83,15 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
     while (connection->IsOpen()) {
         auto received = connection->Receive(receiveBuffer);
         if (!received.ok()) {
-            Log("S2S receive failed: " + received.error());
+            log("S2S receive failed: " + received.error());
             break;
         }
         if (received.value() == 0) break;
+
+        Log(FormatS2SRawChunkTrace(
+            "CHAR-S2S",
+            connectionId,
+            ByteView(receiveBuffer.data(), received.value())));
 
         pending.insert(
             pending.end(),
@@ -88,7 +102,7 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
             const auto probe = Protocol::ProbeFrame(pending);
             if (probe.status == Protocol::FrameProbeStatus::NeedMore) break;
             if (probe.status == Protocol::FrameProbeStatus::Invalid) {
-                Log("S2S frame rejected: " + probe.error);
+                log("S2S frame rejected: " + probe.error);
                 connection->Close();
                 return;
             }
@@ -102,40 +116,42 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
 
             auto frame = Protocol::DecodeFrame(rawFrame);
             if (!frame.ok()) {
-                Log("S2S frame decode failed: " + frame.error());
+                log("S2S frame decode failed: " + frame.error());
                 connection->Close();
                 return;
             }
 
+            Log(FormatS2SFrameTrace("CHAR-S2S", connectionId, frame.value(), rawFrame));
+
             if (session.authenticated() && frame.value().opcode == kUserAvatarListRequest.wire) {
                 auto request = DecodeAvatarListRequest(frame.value().payload);
                 if (!request.ok()) {
-                    Log("AVATAR_LIST_REQ rejected: " + request.error());
+                    log("AVATAR_LIST_REQ rejected: " + request.error());
                     connection->Close();
                     return;
                 }
 
-                Log("AVATAR_LIST_REQ session=" +
+                log("AVATAR_LIST_REQ session=" +
                     std::to_string(request.value().sessionHandle) +
                     " account=" + std::to_string(request.value().accountId));
 
                 auto response = avatarList_.Handle(frame.value());
                 if (!response.ok()) {
-                    Log("AVATAR_LIST_REQ handler failed: " + response.error());
+                    log("AVATAR_LIST_REQ handler failed: " + response.error());
                     connection->Close();
                     return;
                 }
 
                 auto info = ValidateAvatarInfoResponse(response.value().payload);
                 if (!info.ok()) {
-                    Log("AVATARINFO_ACK validation failed: " + info.error());
+                    log("AVATARINFO_ACK validation failed: " + info.error());
                     connection->Close();
                     return;
                 }
 
                 auto encoded = Protocol::EncodeFrame(response.value());
                 if (!encoded.ok()) {
-                    Log("AVATARINFO_ACK encode failed: " + encoded.error());
+                    log("AVATARINFO_ACK encode failed: " + encoded.error());
                     connection->Close();
                     return;
                 }
@@ -143,10 +159,10 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
                 if (!connection->IsOpen()) return;
 
                 if (info.value().backendFailure) {
-                    Log("AVATARINFO_ACK session=" +
+                    log("AVATARINFO_ACK session=" +
                         std::to_string(info.value().sessionHandle) + " backend_failure");
                 } else {
-                    Log("AVATARINFO_ACK session=" +
+                    log("AVATARINFO_ACK session=" +
                         std::to_string(info.value().sessionHandle) +
                         " avatars=" + std::to_string(info.value().avatarCount));
                 }
@@ -156,12 +172,12 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
             if (session.authenticated() && frame.value().opcode == kAvatarCreateDataRequest.wire) {
                 auto request = DecodeAvatarCreateDataRequest(frame.value().payload);
                 if (!request.ok()) {
-                    Log("AVATAR_CREATE_DATA_REQ rejected: " + request.error());
+                    log("AVATAR_CREATE_DATA_REQ rejected: " + request.error());
                     connection->Close();
                     return;
                 }
 
-                Log("AVATAR_CREATE_DATA_REQ session=" +
+                log("AVATAR_CREATE_DATA_REQ session=" +
                     std::to_string(request.value().sessionHandle) +
                     " account=" + std::to_string(request.value().accountId) +
                     " slot=" + std::to_string(request.value().clientData.slot) +
@@ -169,7 +185,7 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
 
                 auto response = avatarCreate_.Handle(frame.value());
                 if (!response.ok()) {
-                    Log("AVATAR_CREATE_DATA_REQ handler failed: " + response.error());
+                    log("AVATAR_CREATE_DATA_REQ handler failed: " + response.error());
                     connection->Close();
                     return;
                 }
@@ -177,33 +193,33 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
                 if (response.value().opcode == kAvatarCreateDataFailAck.wire) {
                     auto failure = DecodeAvatarCreateDataFailure(response.value().payload);
                     if (!failure.ok()) {
-                        Log("AVATAR_CREATE_DATA_FAIL_ACK validation failed: " + failure.error());
+                        log("AVATAR_CREATE_DATA_FAIL_ACK validation failed: " + failure.error());
                         connection->Close();
                         return;
                     }
-                    Log("AVATAR_CREATE_DATA_FAIL_ACK session=" +
+                    log("AVATAR_CREATE_DATA_FAIL_ACK session=" +
                         std::to_string(failure.value().sessionHandle) +
                         " name=" + failure.value().name +
                         " error=" + std::to_string(failure.value().error));
                 } else if (response.value().opcode == kAvatarCreateDataSuccessAck.wire) {
                     auto success = ValidateAvatarCreateDataSuccess(response.value().payload);
                     if (!success.ok()) {
-                        Log("AVATAR_CREATE_DATA_SUC_ACK validation failed: " + success.error());
+                        log("AVATAR_CREATE_DATA_SUC_ACK validation failed: " + success.error());
                         connection->Close();
                         return;
                     }
-                    Log("AVATAR_CREATE_DATA_SUC_ACK session=" +
+                    log("AVATAR_CREATE_DATA_SUC_ACK session=" +
                         std::to_string(success.value().sessionHandle) +
                         " name=" + request.value().clientData.name);
                 } else {
-                    Log("AVATAR_CREATE_DATA_REQ handler returned unexpected opcode");
+                    log("AVATAR_CREATE_DATA_REQ handler returned unexpected opcode");
                     connection->Close();
                     return;
                 }
 
                 auto encoded = Protocol::EncodeFrame(response.value());
                 if (!encoded.ok()) {
-                    Log("AVATAR_CREATE_DATA response encode failed: " + encoded.error());
+                    log("AVATAR_CREATE_DATA response encode failed: " + encoded.error());
                     connection->Close();
                     return;
                 }
@@ -219,10 +235,10 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
                 std::ostringstream opcode;
                 opcode << std::hex << std::uppercase << std::setw(4) << std::setfill('0')
                        << static_cast<unsigned>(frame.value().opcode);
-                Log("ZONE RX server=6 opcode=0x" + opcode.str() +
+                log("ZONE RX server=6 opcode=0x" + opcode.str() +
                     " payload=" + std::to_string(frame.value().payload.size()) +
                     " raw=" + Hex(rawFrame));
-                Log("ZONE RX plaintext=" +
+                log("ZONE RX plaintext=" +
                     (frame.value().payload.empty() ? std::string("<empty>") : Hex(frame.value().payload)) +
                     "; preserved without response for protocol capture");
                 continue;
@@ -231,7 +247,7 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
             const bool wasAuthenticated = session.authenticated();
             auto response = session.OnFrame(frame.value());
             if (!response.ok()) {
-                Log("S2S protocol rejected: " + response.error());
+                log("S2S protocol rejected: " + response.error());
                 connection->Close();
                 return;
             }
@@ -239,7 +255,7 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
             if (!wasAuthenticated && session.authenticated()) {
                 const auto& identity = session.remoteIdentity();
                 if (identity.has_value()) {
-                    Log("S2S REQ from server=" + std::to_string(identity->serverId) +
+                    log("S2S REQ from server=" + std::to_string(identity->serverId) +
                         " world=" + std::to_string(identity->worldId) +
                         " zone=" + std::to_string(identity->zoneId));
                 }
@@ -247,14 +263,14 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
 
             if (!response.value().has_value()) {
                 if (frame.value().opcode == kS2SHeartbeatAck.wire) {
-                    Log("S2S HEARTBEAT_ACK received");
+                    log("S2S HEARTBEAT_ACK received");
                 }
                 continue;
             }
 
             auto encoded = Protocol::EncodeFrame(*response.value());
             if (!encoded.ok()) {
-                Log("S2S response encode failed: " + encoded.error());
+                log("S2S response encode failed: " + encoded.error());
                 connection->Close();
                 return;
             }
@@ -262,17 +278,18 @@ void Server::ServeConnection(std::unique_ptr<Net::TcpConnection> connection) {
             if (!connection->IsOpen()) return;
 
             if (response.value()->opcode == kS2SConnectionAck.wire) {
-                Log("S2S ACK sent; session authenticated");
+                log("S2S ACK sent; session authenticated");
             } else if (response.value()->opcode == kS2SHeartbeatAck.wire) {
-                Log("S2S HEARTBEAT_ACK sent");
+                log("S2S HEARTBEAT_ACK sent");
             }
         }
     }
 
-    Log("S2S peer disconnected");
+    log("S2S peer disconnected");
 }
 
 void Server::Log(const std::string& message) {
+    std::lock_guard<std::mutex> lock(logMutex_);
     std::cerr << "[tw2012-char] " << message << '\n' << std::flush;
 }
 

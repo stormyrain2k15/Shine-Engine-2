@@ -7,6 +7,7 @@
 #include "Protocol/TW2012/MiscPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/S2SCaptureTrace.h"
 #include "Protocol/TW2012/TW2012InboundFrameStream.h"
 #include "Protocol/TW2012/XorCipher.h"
 #include "Protocol/TW2012/ZoneS2SPackets.h"
@@ -93,22 +94,30 @@ void Server::RunZoneService() {
             Log("Zone S2S accept failed: " + accepted.error());
             continue;
         }
-        std::thread([this, connection = std::move(accepted).value()]() mutable {
-            ServeZoneService(std::move(connection));
+        const auto connectionId = nextZoneConnectionId_.fetch_add(1);
+        Log("WMS-S2S conn=" + std::to_string(connectionId) + " accepted");
+        std::thread([this, connectionId, connection = std::move(accepted).value()]() mutable {
+            ServeZoneService(connectionId, std::move(connection));
         }).detach();
     }
 }
 
-void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
+void Server::ServeZoneService(
+    std::uint64_t connectionId,
+    std::unique_ptr<Net::TcpConnection> connection) {
     using namespace Protocol::TW2012;
+
+    const auto log = [this, connectionId](const std::string& message) {
+        Log("WMS-S2S conn=" + std::to_string(connectionId) + ' ' + message);
+    };
 
     const auto sendFrame = [&](const Protocol::Frame& frame) {
         auto encoded = Protocol::EncodeFrame(frame);
         if (!encoded.ok()) {
-            Log("Zone S2S encode failed: " + encoded.error());
+            log("Zone S2S encode failed: " + encoded.error());
             return false;
         }
-        Log("Zone S2S TX opcode=0x" + [&]() {
+        log("Zone S2S TX opcode=0x" + [&]() {
             std::ostringstream out;
             out << std::hex << std::uppercase << std::setw(4) << std::setfill('0')
                 << static_cast<unsigned>(frame.opcode);
@@ -123,7 +132,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
         connection->Close();
         return;
     }
-    Log("Zone S2S RDY sent");
+    log("Zone S2S RDY sent");
 
     bool authenticated = false;
     ByteVector pending;
@@ -132,10 +141,15 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
     while (connection->IsOpen()) {
         auto received = connection->Receive(receiveBuffer);
         if (!received.ok()) {
-            Log("Zone S2S receive failed: " + received.error());
+            log("Zone S2S receive failed: " + received.error());
             break;
         }
         if (received.value() == 0) break;
+
+        Log(FormatS2SRawChunkTrace(
+            "WMS-S2S",
+            connectionId,
+            ByteView(receiveBuffer.data(), received.value())));
 
         pending.insert(
             pending.end(),
@@ -146,7 +160,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
             const auto probe = Protocol::ProbeFrame(pending);
             if (probe.status == Protocol::FrameProbeStatus::NeedMore) break;
             if (probe.status == Protocol::FrameProbeStatus::Invalid) {
-                Log("Zone S2S frame rejected: " + probe.error);
+                log("Zone S2S frame rejected: " + probe.error);
                 connection->Close();
                 return;
             }
@@ -160,34 +174,28 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
 
             auto decoded = Protocol::DecodeFrame(rawFrame);
             if (!decoded.ok()) {
-                Log("Zone S2S decode failed: " + decoded.error());
+                log("Zone S2S decode failed: " + decoded.error());
                 connection->Close();
                 return;
             }
             const auto& frame = decoded.value();
 
-            std::ostringstream rx;
-            rx << "Zone S2S RX opcode=0x" << std::hex << std::uppercase
-               << std::setw(4) << std::setfill('0') << static_cast<unsigned>(frame.opcode)
-               << " payload=" << std::dec << frame.payload.size()
-               << " raw=" << Hex(rawFrame);
-            Log(rx.str());
-            if (!frame.payload.empty()) Log("Zone S2S RX payload=" + Hex(frame.payload));
+            Log(FormatS2SFrameTrace("WMS-S2S", connectionId, frame, rawFrame));
 
             if (!authenticated) {
                 if (frame.opcode != kS2SConnectionRequest.wire) {
-                    Log("Zone S2S expected 0x0802 connection request");
+                    log("Zone S2S expected 0x0802 connection request");
                     connection->Close();
                     return;
                 }
                 auto request = DecodeS2SConnectionRequest(frame.payload, 5);
                 if (!request.ok()) {
-                    Log("Zone S2S connection request rejected: " + request.error());
+                    log("Zone S2S connection request rejected: " + request.error());
                     connection->Close();
                     return;
                 }
                 if (request.value().serverFromId != 6) {
-                    Log("Zone S2S rejected non-Zone server id=" +
+                    log("Zone S2S rejected non-Zone server id=" +
                         std::to_string(request.value().serverFromId));
                     connection->Close();
                     return;
@@ -199,7 +207,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
                     return;
                 }
                 authenticated = true;
-                Log("Zone S2S authenticated server=6 world=" +
+                log("Zone S2S authenticated server=6 world=" +
                     std::to_string(request.value().serverFromWorldNum) +
                     " zone=" + std::to_string(request.value().serverFromZoneNum));
                 continue;
@@ -207,7 +215,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
 
             if (frame.opcode == kS2SHeartbeatRequest.wire) {
                 if (!frame.payload.empty()) {
-                    Log("Zone S2S heartbeat request had payload; preserving connection for capture");
+                    log("Zone S2S heartbeat request had payload; preserving connection for capture");
                     continue;
                 }
                 if (!sendFrame(Protocol::Frame{kS2SHeartbeatAck.wire, {}})) {
@@ -221,12 +229,12 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
             if (frame.opcode == kCharacterRegisterNumberRequest.wire) {
                 auto routed = DecodeRoutedZonePayload(frame.payload, kZoneCharacterLoginKeySize);
                 if (!routed.ok()) {
-                    Log("NC_CHAR_REGISTNUMBER_REQ rejected: " + routed.error());
+                    log("NC_CHAR_REGISTNUMBER_REQ rejected: " + routed.error());
                     continue;
                 }
                 auto key = DecodeZoneCharacterLoginKey(routed.value().body);
                 if (!key.ok()) {
-                    Log("NC_CHAR_REGISTNUMBER_REQ login key rejected: " + key.error());
+                    log("NC_CHAR_REGISTNUMBER_REQ login key rejected: " + key.error());
                     continue;
                 }
 
@@ -235,7 +243,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
                     key.value().worldManagerHandle,
                     routed.value().route.playerHandle);
                 if (!registration) {
-                    Log("NC_CHAR_REGISTNUMBER_REQ no prepared transfer player=" +
+                    log("NC_CHAR_REGISTNUMBER_REQ no prepared transfer player=" +
                         std::to_string(routed.value().route.playerHandle) +
                         " charid=" + CharacterIdText(key.value().characterId) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber));
@@ -252,7 +260,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
                     connection->Close();
                     return;
                 }
-                Log("NC_CHAR_REGISTNUMBER_ACK account=" + std::to_string(registration->accountId) +
+                log("NC_CHAR_REGISTNUMBER_ACK account=" + std::to_string(registration->accountId) +
                     " charNo=" + std::to_string(registration->charNo) +
                     " charid=" + CharacterIdText(registration->characterId) +
                     " userReg=" + std::to_string(registration->userRegistrationNumber) +
@@ -263,12 +271,12 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
             if (frame.opcode == kZoneCharacterDataRequest.wire) {
                 auto routed = DecodeRoutedZonePayload(frame.payload, kZoneCharacterLoginKeySize);
                 if (!routed.ok()) {
-                    Log("NC_CHAR_ZONE_CHARDATA_REQ rejected: " + routed.error());
+                    log("NC_CHAR_ZONE_CHARDATA_REQ rejected: " + routed.error());
                     continue;
                 }
                 auto key = DecodeZoneCharacterLoginKey(routed.value().body);
                 if (!key.ok()) {
-                    Log("NC_CHAR_ZONE_CHARDATA_REQ login key rejected: " + key.error());
+                    log("NC_CHAR_ZONE_CHARDATA_REQ login key rejected: " + key.error());
                     continue;
                 }
                 auto registration = zoneTransfers_.ValidateCharacterDataRequest(
@@ -276,14 +284,14 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
                     key.value().characterId,
                     routed.value().route.playerHandle);
                 if (!registration) {
-                    Log("NC_CHAR_ZONE_CHARDATA_REQ correlation mismatch player=" +
+                    log("NC_CHAR_ZONE_CHARDATA_REQ correlation mismatch player=" +
                         std::to_string(routed.value().route.playerHandle) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber) +
                         " charid=" + CharacterIdText(key.value().characterId) +
                         "; preserving connection for CN runtime evidence");
                     continue;
                 }
-                Log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
+                log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
                     std::to_string(registration->accountId) +
                     " charNo=" + std::to_string(registration->charNo) +
                     " charid=" + CharacterIdText(registration->characterId) +
@@ -292,7 +300,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
                 continue;
             }
 
-            Log("Zone S2S unknown authenticated opcode preserved for capture opcode=0x" + [&]() {
+            log("Zone S2S unknown authenticated opcode preserved for capture opcode=0x" + [&]() {
                 std::ostringstream out;
                 out << std::hex << std::uppercase << std::setw(4) << std::setfill('0')
                     << static_cast<unsigned>(frame.opcode);
@@ -301,7 +309,7 @@ void Server::ServeZoneService(std::unique_ptr<Net::TcpConnection> connection) {
         }
     }
 
-    Log("Zone S2S peer disconnected");
+    log("Zone S2S peer disconnected");
     connection->Close();
 }
 

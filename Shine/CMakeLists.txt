@@ -23,6 +23,7 @@ add_library(ShineProtocol STATIC
     src/Protocol/TW2012/ZonePackets.cpp
     src/Protocol/TW2012/ZoneS2SPackets.cpp
     src/Protocol/TW2012/S2SPackets.cpp
+    src/Protocol/TW2012/S2SCaptureTrace.cpp
     src/Protocol/TW2012/TW2012InboundFrameStream.cpp
 )
 target_link_libraries(ShineProtocol PUBLIC ShineCommon)

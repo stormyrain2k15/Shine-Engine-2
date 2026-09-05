@@ -6,7 +6,10 @@
 #include "TW2012/CharacterService/CharacterRepository.h"
 #include "TW2012/CharacterService/Config.h"
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
+#include <mutex>
 
 namespace Shine::TW2012::CharacterService {
 
@@ -17,13 +20,15 @@ public:
     void Run();
 
 private:
-    void ServeConnection(std::unique_ptr<Net::TcpConnection> connection);
-    static void Log(const std::string& message);
+    void ServeConnection(std::uint64_t connectionId, std::unique_ptr<Net::TcpConnection> connection);
+    void Log(const std::string& message);
 
     Config config_;
     AvatarListHandler avatarList_;
     AvatarCreateHandler avatarCreate_;
     Net::TcpServer server_;
+    std::atomic<std::uint64_t> nextConnectionId_{1};
+    std::mutex logMutex_;
 };
 
 }

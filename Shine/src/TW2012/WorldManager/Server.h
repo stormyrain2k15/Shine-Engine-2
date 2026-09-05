@@ -7,6 +7,7 @@
 #include "TW2012/WorldManager/TransferRegistry.h"
 #include "TW2012/WorldManager/ZoneTransferRegistry.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -24,7 +25,7 @@ public:
 private:
     static std::uint16_t MakeXorPosition();
     void ServePlayer(std::unique_ptr<Net::TcpConnection> connection);
-    void ServeZoneService(std::unique_ptr<Net::TcpConnection> connection);
+    void ServeZoneService(std::uint64_t connectionId, std::unique_ptr<Net::TcpConnection> connection);
     void RunZoneService();
     void Log(const std::string& message);
 
@@ -35,6 +36,7 @@ private:
     LoginControlClient loginControl_;
     Net::TcpServer playerServer_;
     Net::TcpServer zoneServiceServer_;
+    std::atomic<std::uint64_t> nextZoneConnectionId_{1};
     std::mutex logMutex_;
 };
 

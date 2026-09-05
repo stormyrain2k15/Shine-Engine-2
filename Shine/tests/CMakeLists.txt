@@ -124,3 +124,8 @@ add_executable(TW2012ShnFileChecksumTests TW2012/ShnFileChecksumTests.cpp)
 target_link_libraries(TW2012ShnFileChecksumTests PRIVATE ShineCommon ShineTW2012ZoneCore)
 target_include_directories(TW2012ShnFileChecksumTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012ShnFileChecksumTests COMMAND TW2012ShnFileChecksumTests)
+
+add_executable(TW2012S2SCaptureTraceTests TW2012/S2SCaptureTraceTests.cpp)
+target_link_libraries(TW2012S2SCaptureTraceTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012S2SCaptureTraceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012S2SCaptureTraceTests COMMAND TW2012S2SCaptureTraceTests)
