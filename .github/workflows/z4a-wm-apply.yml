@@ -1,0 +1,129 @@
+name: Apply Z4a WM bridge
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'migration/z4a-wm-trigger'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Patch WorldManager 0x101C boundary
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path('Shine/src/TW2012/WorldManager/Server.cpp')
+          text = path.read_text()
+
+          include_old = '#include "Protocol/TW2012/ClientRequestTrace.h"\n'
+          include_new = '#include "Protocol/TW2012/CharacterDataPackets.h"\n' + include_old
+          if '#include "Protocol/TW2012/CharacterDataPackets.h"' not in text:
+              if include_old not in text:
+                  raise SystemExit('include anchor not found')
+              text = text.replace(include_old, include_new, 1)
+
+          old = '''                log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
+                    std::to_string(registration->accountId) +
+                    " charNo=" + std::to_string(registration->charNo) +
+                    " charid=" + CharacterIdText(registration->characterId) +
+                    " charReg=" + std::to_string(registration->characterRegistrationNumber) +
+                    "; Z3 character-data boundary reached; BASE/SHAPE not fabricated");
+                continue;
+'''
+
+          new = '''                log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
+                    std::to_string(registration->accountId) +
+                    " charNo=" + std::to_string(registration->charNo) +
+                    " charid=" + CharacterIdText(registration->characterId) +
+                    " charReg=" + std::to_string(registration->characterRegistrationNumber));
+
+                auto state = characterService_.LoadState(
+                    kCharacterSessionHandle,
+                    registration->charNo);
+                if (!state.ok()) {
+                    log("NC_CHAR_ZONE_CHARDATA_REQ Character state load failed charNo=" +
+                        std::to_string(registration->charNo) + ": " + state.error());
+                    continue;
+                }
+                if (state.value().base.characterId != registration->characterId) {
+                    log("NC_CHAR_ZONE_CHARDATA_REQ Character state ID mismatch expected=" +
+                        CharacterIdText(registration->characterId) +
+                        " got=" + CharacterIdText(state.value().base.characterId));
+                    continue;
+                }
+
+                auto base = state.value().base;
+                base.characterRegistrationNumber = registration->characterRegistrationNumber;
+                const ZoneRouteHeader stateRoute{
+                    .playerHandle = routed.value().route.playerHandle,
+                    .registrationNumber = registration->characterRegistrationNumber,
+                };
+
+                const auto baseBody = EncodeCharacterBaseData(base);
+                if (!sendFrame(Protocol::Frame{
+                        kZoneCharacterBaseCommand.wire,
+                        EncodeRoutedZonePayload(stateRoute, baseBody)})) {
+                    connection->Close();
+                    return;
+                }
+                log("NC_CHAR_ZONE_BASE_CMD 0x101F sent player=" +
+                    std::to_string(stateRoute.playerHandle) +
+                    " charReg=" + std::to_string(stateRoute.registrationNumber) +
+                    " charid=" + CharacterIdText(base.characterId) +
+                    " level=" + std::to_string(base.level));
+
+                const auto shapeBody = EncodeCharacterShapeData(state.value().shape);
+                if (!sendFrame(Protocol::Frame{
+                        kZoneCharacterShapeCommand.wire,
+                        EncodeRoutedZonePayload(stateRoute, shapeBody)})) {
+                    connection->Close();
+                    return;
+                }
+                log("NC_CHAR_ZONE_SHAPE_CMD 0x1020 sent player=" +
+                    std::to_string(stateRoute.playerHandle) +
+                    " charReg=" + std::to_string(stateRoute.registrationNumber) +
+                    " race=" + std::to_string(state.value().shape.race) +
+                    " class=" + std::to_string(state.value().shape.classId));
+
+                const auto ackBody = EncodeZoneCharacterDataAck(key.value().worldManagerHandle);
+                if (!sendFrame(Protocol::Frame{
+                        kZoneCharacterDataAck.wire,
+                        EncodeRoutedZonePayload(stateRoute, ackBody)})) {
+                    connection->Close();
+                    return;
+                }
+                log("NC_CHAR_ZONE_CHARDATA_ACK 0x101D sent player=" +
+                    std::to_string(stateRoute.playerHandle) +
+                    " charReg=" + std::to_string(stateRoute.registrationNumber) +
+                    " wldmanhandle=" + std::to_string(key.value().worldManagerHandle) +
+                    "; Z4a state return complete");
+                continue;
+'''
+
+          if old not in text:
+              raise SystemExit('Z3 0x101C boundary anchor not found')
+          text = text.replace(old, new, 1)
+          path.write_text(text)
+
+      - name: Commit Z4a WM bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f migration/z4a-wm-trigger
+          rmdir migration 2>/dev/null || true
+          git config user.name 'Shine Z4a Importer'
+          git config user.email 'actions@users.noreply.github.com'
+          git add Shine/src/TW2012/WorldManager/Server.cpp migration
+          git commit -m 'feat: return Z4a Character state from WM to Zone'
+          git push origin HEAD:main
