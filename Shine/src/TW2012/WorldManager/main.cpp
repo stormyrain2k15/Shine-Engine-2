@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-worldmanager.toml");
 
-        std::cerr << "[tw2012-wm-build] Z3a-cn-s2s-capture\n" << std::flush;
+        std::cerr << "[tw2012-wm-build] Z4a1-character-state-sql-ordinal-fix\n" << std::flush;
         std::cerr << "[tw2012-wm-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::WorldManager::LoadConfig(configPath);
         if (!loaded.ok()) {
