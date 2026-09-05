@@ -27,6 +27,12 @@ public:
         return createResult;
     }
 
+    Shine::Result<Shine::Protocol::TW2012::CharacterStateData> LoadState(
+        std::int32_t) override {
+        return Shine::Result<Shine::Protocol::TW2012::CharacterStateData>::Failure(
+            "unused fake character state");
+    }
+
     std::int32_t createResult{77};
     std::uint32_t createdAccount{};
     std::uint8_t createdWorld{};
