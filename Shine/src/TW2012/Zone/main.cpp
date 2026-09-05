@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-zone.toml");
 
-        std::cerr << "[tw2012-zone-build] Z3a-cn-s2s-capture\n" << std::flush;
+        std::cerr << "[tw2012-zone-build] Z4a-character-state-return\n" << std::flush;
         std::cerr << "[tw2012-zone-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::Zone::LoadConfig(configPath);
         if (!loaded.ok()) {
@@ -28,12 +28,12 @@ int main(int argc, char** argv) {
         std::cerr << "[tw2012-zone-startup] Winsock init complete\n" << std::flush;
 
         Shine::TW2012::Zone::Server server(config);
-        std::cerr << "Shine TW2012 Zone Z2\n"
+        std::cerr << "Shine TW2012 Zone Z4a\n"
                   << "  player bind: " << config.playerBindAddress << ':'
                   << config.playerPort << '\n'
-                  << "  scope: proactive seed/cipher + exact MAP_LOGIN_REQ parser\n"
-                  << "  checksum policy: preserve and ignore legacy integrity gate\n"
-                  << "  MAP_LOGIN response: intentionally not implemented in Z2\n"
+                  << "  scope: SHN parity + WM character-state return\n"
+                  << "  checksum policy: enforced 30-file Sweet Alliance parity\n"
+                  << "  MAP_LOGIN response: stop after 0x101D; exact 0x1802 deferred\n"
                   << std::flush;
         server.Run();
         return 0;
