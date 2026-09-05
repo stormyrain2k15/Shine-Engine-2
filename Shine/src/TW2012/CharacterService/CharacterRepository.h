@@ -2,6 +2,7 @@
 
 #include "Common/Result.h"
 #include "Protocol/TW2012/AvatarPackets.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 
 #include <cstdint>
 #include <vector>
@@ -20,6 +21,9 @@ public:
         std::uint8_t worldId,
         std::uint8_t adminLevel,
         const Protocol::TW2012::AvatarCreateRequest& request) = 0;
+
+    virtual Result<Protocol::TW2012::CharacterStateData> LoadState(
+        std::int32_t charNo) = 0;
 };
 
 }
