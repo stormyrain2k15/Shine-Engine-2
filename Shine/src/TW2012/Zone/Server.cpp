@@ -1,6 +1,7 @@
 #include "TW2012/Zone/Server.h"
 
 #include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/XorCipher.h"
@@ -18,6 +19,19 @@
 #include <thread>
 
 namespace Shine::TW2012::Zone {
+namespace {
+
+template <std::size_t N>
+std::string FixedText(const std::array<Byte, N>& bytes) {
+    std::string out;
+    for (const auto byte : bytes) {
+        if (byte == 0) break;
+        out.push_back(static_cast<char>(byte));
+    }
+    return out;
+}
+
+}
 
 std::uint16_t Server::MakeXorPosition() {
     thread_local std::mt19937 generator(std::random_device{}());
@@ -167,21 +181,40 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
             Log("WMS 0x104B NC_CHAR_REGISTNUMBER_REQ player=" +
                 std::to_string(playerHandle) +
                 " route_reg=4294967295 charid=" + request.value().characterIdText);
-            auto registration = worldManager_.BeginCharacterTransfer(playerHandle, login);
-            if (!registration.ok()) {
-                Log("WMS character transfer failed: " + registration.error() +
+            auto transfer = worldManager_.BeginCharacterTransfer(playerHandle, login);
+            if (!transfer.ok()) {
+                Log("WMS character transfer failed: " + transfer.error() +
                     "; MAP_LOGIN_ACK not emitted");
                 connection->Close();
                 break;
             }
 
+            const auto& registration = transfer.value().registration;
+            const auto& base = transfer.value().state.base;
+            const auto& shape = transfer.value().state.shape;
             Log("WMS 0x104C NC_CHAR_REGISTNUMBER_ACK userReg=" +
-                std::to_string(registration.value().userRegistrationNumber) +
-                " charReg=" + std::to_string(registration.value().characterRegistrationNumber));
-            Log("WMS 0x101C NC_CHAR_ZONE_CHARDATA_REQ sent player=" +
+                std::to_string(registration.userRegistrationNumber) +
+                " charReg=" + std::to_string(registration.characterRegistrationNumber));
+            Log("WMS 0x101C NC_CHAR_ZONE_CHARDATA_REQ completed player=" +
                 std::to_string(playerHandle) +
-                " charReg=" + std::to_string(registration.value().characterRegistrationNumber) +
-                "; Z3 boundary reached; awaiting exact BASE/SHAPE path; MAP_LOGIN_ACK not emitted");
+                " charReg=" + std::to_string(registration.characterRegistrationNumber));
+            Log("WMS 0x101F NC_CHAR_ZONE_BASE_CMD charid=" +
+                FixedText(base.characterId) +
+                " level=" + std::to_string(base.level) +
+                " map=" + FixedText(base.currentMap) +
+                " x=" + std::to_string(base.x) +
+                " y=" + std::to_string(base.y) +
+                " dir=" + std::to_string(base.direction));
+            Log("WMS 0x1020 NC_CHAR_ZONE_SHAPE_CMD race=" +
+                std::to_string(shape.race) +
+                " class=" + std::to_string(shape.classId) +
+                " gender=" + std::to_string(shape.gender) +
+                " hair=" + std::to_string(shape.hairType) +
+                " hairColor=" + std::to_string(shape.hairColor) +
+                " face=" + std::to_string(shape.faceShape));
+            Log("WMS 0x101D NC_CHAR_ZONE_CHARDATA_ACK wldmanhandle=" +
+                std::to_string(transfer.value().worldManagerHandle) +
+                "; Z4a boundary reached; exact 0x1802 MAP_LOGIN_ACK deferred");
         }
     }
 
