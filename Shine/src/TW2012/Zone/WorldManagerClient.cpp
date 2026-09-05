@@ -2,9 +2,11 @@
 
 #include "Net/TcpClient.h"
 #include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
 
 #include <array>
+#include <optional>
 #include <sstream>
 
 namespace Shine::TW2012::Zone {
@@ -107,14 +109,14 @@ Result<bool> WorldManagerClient::EnsureConnectedLocked() {
     return Result<bool>::Success(true);
 }
 
-Result<Protocol::TW2012::CharacterRegisterNumberAck> WorldManagerClient::BeginCharacterTransfer(
+Result<CharacterTransferResult> WorldManagerClient::BeginCharacterTransfer(
     std::uint16_t playerHandle,
     const Protocol::TW2012::ZoneCharacterLoginKey& login) {
     using namespace Protocol::TW2012;
     std::scoped_lock lock(mutex_);
 
     auto connected = EnsureConnectedLocked();
-    if (!connected.ok()) return Result<CharacterRegisterNumberAck>::Failure(connected.error());
+    if (!connected.ok()) return Result<CharacterTransferResult>::Failure(connected.error());
 
     const ZoneRouteHeader initialRoute{
         .playerHandle = playerHandle,
@@ -126,7 +128,7 @@ Result<Protocol::TW2012::CharacterRegisterNumberAck> WorldManagerClient::BeginCh
         EncodeRoutedZonePayload(initialRoute, loginBytes)});
     if (!sent.ok()) {
         ResetLocked();
-        return Result<CharacterRegisterNumberAck>::Failure(sent.error());
+        return Result<CharacterTransferResult>::Failure(sent.error());
     }
 
     CharacterRegisterNumberAck registration;
@@ -134,14 +136,14 @@ Result<Protocol::TW2012::CharacterRegisterNumberAck> WorldManagerClient::BeginCh
         auto frame = ReceiveFrameLocked();
         if (!frame.ok()) {
             ResetLocked();
-            return Result<CharacterRegisterNumberAck>::Failure(frame.error());
+            return Result<CharacterTransferResult>::Failure(frame.error());
         }
         if (frame.value().opcode == kS2SHeartbeatRequest.wire) {
             if (!frame.value().payload.empty()) {
-                return Result<CharacterRegisterNumberAck>::Failure("TW2012 Zone WMS heartbeat request had payload");
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS heartbeat request had payload");
             }
             auto heartbeat = SendFrameLocked(Protocol::Frame{kS2SHeartbeatAck.wire, {}});
-            if (!heartbeat.ok()) return Result<CharacterRegisterNumberAck>::Failure(heartbeat.error());
+            if (!heartbeat.ok()) return Result<CharacterTransferResult>::Failure(heartbeat.error());
             continue;
         }
         if (frame.value().opcode == kS2SHeartbeatAck.wire) continue;
@@ -149,23 +151,23 @@ Result<Protocol::TW2012::CharacterRegisterNumberAck> WorldManagerClient::BeginCh
             std::ostringstream error;
             error << "TW2012 Zone WMS expected 0x104C, received 0x" << std::hex
                   << static_cast<unsigned>(frame.value().opcode);
-            return Result<CharacterRegisterNumberAck>::Failure(error.str());
+            return Result<CharacterTransferResult>::Failure(error.str());
         }
 
         auto routed = DecodeRoutedZonePayload(frame.value().payload, kCharacterRegisterNumberAckSize);
-        if (!routed.ok()) return Result<CharacterRegisterNumberAck>::Failure(routed.error());
+        if (!routed.ok()) return Result<CharacterTransferResult>::Failure(routed.error());
         if (routed.value().route.playerHandle != playerHandle) {
-            return Result<CharacterRegisterNumberAck>::Failure("TW2012 Zone WMS 0x104C player handle mismatch");
+            return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x104C player handle mismatch");
         }
         auto decoded = DecodeCharacterRegisterNumberAck(routed.value().body);
-        if (!decoded.ok()) return Result<CharacterRegisterNumberAck>::Failure(decoded.error());
+        if (!decoded.ok()) return Result<CharacterTransferResult>::Failure(decoded.error());
         if (decoded.value().login.characterId != login.characterId ||
             decoded.value().login.worldManagerHandle != login.worldManagerHandle) {
-            return Result<CharacterRegisterNumberAck>::Failure("TW2012 Zone WMS 0x104C login key mismatch");
+            return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x104C login key mismatch");
         }
         if (decoded.value().userRegistrationNumber == 0xFFFFFFFFU ||
             decoded.value().characterRegistrationNumber == 0xFFFFFFFFU) {
-            return Result<CharacterRegisterNumberAck>::Failure("TW2012 Zone WMS returned invalid registration number");
+            return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS returned invalid registration number");
         }
         registration = decoded.value();
         break;
@@ -180,10 +182,89 @@ Result<Protocol::TW2012::CharacterRegisterNumberAck> WorldManagerClient::BeginCh
         EncodeRoutedZonePayload(characterRoute, loginBytes)});
     if (!sent.ok()) {
         ResetLocked();
-        return Result<CharacterRegisterNumberAck>::Failure(sent.error());
+        return Result<CharacterTransferResult>::Failure(sent.error());
     }
 
-    return Result<CharacterRegisterNumberAck>::Success(registration);
+    std::optional<CharacterBaseData> base;
+    std::optional<CharacterShapeData> shape;
+    for (;;) {
+        auto frame = ReceiveFrameLocked();
+        if (!frame.ok()) {
+            ResetLocked();
+            return Result<CharacterTransferResult>::Failure(frame.error());
+        }
+        if (frame.value().opcode == kS2SHeartbeatRequest.wire) {
+            if (!frame.value().payload.empty()) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS heartbeat request had payload");
+            }
+            auto heartbeat = SendFrameLocked(Protocol::Frame{kS2SHeartbeatAck.wire, {}});
+            if (!heartbeat.ok()) return Result<CharacterTransferResult>::Failure(heartbeat.error());
+            continue;
+        }
+        if (frame.value().opcode == kS2SHeartbeatAck.wire) continue;
+
+        if (frame.value().opcode == kZoneCharacterBaseCommand.wire) {
+            auto routed = DecodeRoutedZonePayload(frame.value().payload, kCharacterBaseDataSize);
+            if (!routed.ok()) return Result<CharacterTransferResult>::Failure(routed.error());
+            if (routed.value().route.playerHandle != playerHandle ||
+                routed.value().route.registrationNumber != registration.characterRegistrationNumber) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x101F route mismatch");
+            }
+            auto decoded = DecodeCharacterBaseData(routed.value().body);
+            if (!decoded.ok()) return Result<CharacterTransferResult>::Failure(decoded.error());
+            if (decoded.value().characterRegistrationNumber != registration.characterRegistrationNumber) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x101F charReg mismatch");
+            }
+            if (decoded.value().characterId != login.characterId) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x101F character ID mismatch");
+            }
+            base = decoded.value();
+            continue;
+        }
+
+        if (frame.value().opcode == kZoneCharacterShapeCommand.wire) {
+            auto routed = DecodeRoutedZonePayload(frame.value().payload, kCharacterShapeDataSize);
+            if (!routed.ok()) return Result<CharacterTransferResult>::Failure(routed.error());
+            if (routed.value().route.playerHandle != playerHandle ||
+                routed.value().route.registrationNumber != registration.characterRegistrationNumber) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x1020 route mismatch");
+            }
+            auto decoded = DecodeCharacterShapeData(routed.value().body);
+            if (!decoded.ok()) return Result<CharacterTransferResult>::Failure(decoded.error());
+            shape = decoded.value();
+            continue;
+        }
+
+        if (frame.value().opcode == kZoneCharacterDataAck.wire) {
+            auto routed = DecodeRoutedZonePayload(frame.value().payload, 2);
+            if (!routed.ok()) return Result<CharacterTransferResult>::Failure(routed.error());
+            if (routed.value().route.playerHandle != playerHandle ||
+                routed.value().route.registrationNumber != registration.characterRegistrationNumber) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x101D route mismatch");
+            }
+            auto decoded = DecodeZoneCharacterDataAck(routed.value().body);
+            if (!decoded.ok()) return Result<CharacterTransferResult>::Failure(decoded.error());
+            if (decoded.value() != login.worldManagerHandle) {
+                return Result<CharacterTransferResult>::Failure("TW2012 Zone WMS 0x101D world-manager handle mismatch");
+            }
+            if (!base.has_value() || !shape.has_value()) {
+                return Result<CharacterTransferResult>::Failure(
+                    "TW2012 Zone WMS received 0x101D before required BASE/SHAPE");
+            }
+
+            CharacterTransferResult result;
+            result.registration = registration;
+            result.state.base = *base;
+            result.state.shape = *shape;
+            result.worldManagerHandle = decoded.value();
+            return Result<CharacterTransferResult>::Success(result);
+        }
+
+        std::ostringstream error;
+        error << "TW2012 Zone WMS unexpected character-state opcode 0x" << std::hex
+              << static_cast<unsigned>(frame.value().opcode);
+        return Result<CharacterTransferResult>::Failure(error.str());
+    }
 }
 
 }
