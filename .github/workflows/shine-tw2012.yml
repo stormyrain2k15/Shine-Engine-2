@@ -46,32 +46,32 @@ jobs:
         shell: pwsh
         run: ctest --test-dir Shine/out/ci-windows -C Release --output-on-failure
 
-      - name: Stage Z4a Character state return package
+      - name: Stage Z4a1 Character SQL ordinal fix package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force Shine/out/z4a-package | Out-Null
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/z4a-package/
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/z4a-package/
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/z4a-package/
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/z4a-package/
-          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/z4a-package/tw2012-login.toml
-          Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/z4a-package/tw2012-worldmanager.toml
-          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/z4a-package/tw2012-character.toml
-          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/z4a-package/tw2012-zone.toml
-          Copy-Item Shine/docs/runbook/z4a-character-state-return.md Shine/out/z4a-package/z4a-character-state-return.md
-          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-worldmanager.cmd Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/z4a-package/
-          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/z4a-package/
+          New-Item -ItemType Directory -Force Shine/out/z4a1-package | Out-Null
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/z4a1-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/z4a1-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/z4a1-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/z4a1-package/
+          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/z4a1-package/tw2012-login.toml
+          Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/z4a1-package/tw2012-worldmanager.toml
+          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/z4a1-package/tw2012-character.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/z4a1-package/tw2012-zone.toml
+          Copy-Item Shine/docs/runbook/z4a-character-state-return.md Shine/out/z4a1-package/z4a-character-state-return.md
+          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-worldmanager.cmd Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/z4a1-package/
+          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/z4a1-package/
 
-      - name: Upload Z4a Windows package
+      - name: Upload Z4a1 Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: ShineTw2012-Z4a-CharacterStateReturn-Windows-x64
-          path: Shine/out/z4a-package/
+          name: ShineTw2012-Z4a1-CharacterStateSqlOrdinalFix-Windows-x64
+          path: Shine/out/z4a1-package/
           if-no-files-found: error
           retention-days: 14
