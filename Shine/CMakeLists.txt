@@ -124,6 +124,7 @@ target_compile_features(ShineTW2012WorldPersistence PUBLIC cxx_std_20)
 
 add_library(ShineTW2012CharacterPersistence STATIC
     src/TW2012/CharacterService/SqlServerCharacterRepository.cpp
+    src/TW2012/CharacterService/SqlServerCharacterState.cpp
 )
 target_link_libraries(ShineTW2012CharacterPersistence PUBLIC
     ShineCommon
