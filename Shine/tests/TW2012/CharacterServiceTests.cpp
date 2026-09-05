@@ -40,6 +40,12 @@ public:
         return 0;
     }
 
+    Shine::Result<Shine::Protocol::TW2012::CharacterStateData> LoadState(
+        std::int32_t) override {
+        return Shine::Result<Shine::Protocol::TW2012::CharacterStateData>::Failure(
+            "unused fake character state");
+    }
+
     std::uint32_t lastAccountId{};
     bool fail{};
     std::vector<Shine::Protocol::TW2012::AvatarInformation> avatars;
