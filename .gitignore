@@ -1,0 +1,45 @@
+# CMake / build output
+out/
+**/out/
+build/
+**/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.vcxproj
+*.vcxproj.filters
+*.sln
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Runtime binaries / symbols
+*.exe
+*.dll
+*.pdb
+*.lib
+*.obj
+
+# Runtime logs / captures
+*.log
+*.dmp
+captures/
+
+# Local server data
+Hero/
+9Data/
+ResourceSystem/
+
+# Local config overrides
+Shine/config/tw2012-login.toml
+Shine/config/tw2012-worldmanager.toml
+Shine/config/tw2012-character.toml
+Shine/config/tw2012-zone.toml
+
+# OS/editor
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
