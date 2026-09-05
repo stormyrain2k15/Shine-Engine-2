@@ -1,6 +1,7 @@
 #include "TW2012/CharacterService/Server.h"
 
 #include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "Protocol/TW2012/S2SCaptureTrace.h"
 #include "TW2012/CharacterService/S2SSession.h"
@@ -29,6 +30,7 @@ std::string Hex(ByteView bytes) {
 
 Server::Server(Config config, ICharacterRepository& characters)
     : config_(std::move(config)),
+      characters_(characters),
       avatarList_(characters),
       avatarCreate_(characters),
       server_(config_.bindAddress, config_.port) {}
@@ -58,6 +60,18 @@ void Server::ServeConnection(
 
     const auto log = [this, connectionId](const std::string& message) {
         Log("CHAR-S2S conn=" + std::to_string(connectionId) + ' ' + message);
+    };
+
+    const auto sendFrame = [&](const Protocol::Frame& frame, std::string_view name) {
+        auto encoded = Protocol::EncodeFrame(frame);
+        if (!encoded.ok()) {
+            log(std::string(name) + " encode failed: " + encoded.error());
+            return false;
+        }
+        connection->Send(encoded.value());
+        if (!connection->IsOpen()) return false;
+        log(std::string(name) + " sent payload=" + std::to_string(frame.payload.size()));
+        return true;
     };
 
     S2SSession session(config_.serverId);
@@ -229,6 +243,56 @@ void Server::ServeConnection(
             }
 
             const auto remote = session.remoteIdentity();
+            if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
+                frame.value().opcode == kCharacterDataRequest.wire) {
+                auto request = DecodeCharacterDataRequest(frame.value().payload);
+                if (!request.ok()) {
+                    log("NC_CHAR_CHARDATA_REQ rejected: " + request.error());
+                    connection->Close();
+                    return;
+                }
+
+                log("NC_CHAR_CHARDATA_REQ session=" +
+                    std::to_string(request.value().sessionHandle) +
+                    " charNo=" + std::to_string(request.value().charNo));
+
+                auto state = characters_.LoadState(request.value().charNo);
+                if (!state.ok()) {
+                    log("NC_CHAR_CHARDATA_REQ DB load failed charNo=" +
+                        std::to_string(request.value().charNo) + ": " + state.error() +
+                        "; 0x1006 body semantics not guessed");
+                    connection->Close();
+                    return;
+                }
+
+                if (!sendFrame(Protocol::Frame{
+                        kCharacterDataBaseCommand.wire,
+                        EncodeCharacterDataBaseResponse(request.value().sessionHandle, state.value().base)},
+                        "NC_CHAR_BASE_CMD 0x1007")) {
+                    connection->Close();
+                    return;
+                }
+                if (!sendFrame(Protocol::Frame{
+                        kCharacterDataShapeCommand.wire,
+                        EncodeCharacterDataShapeResponse(request.value().sessionHandle, state.value().shape)},
+                        "NC_CHAR_SHAPE_CMD 0x1008")) {
+                    connection->Close();
+                    return;
+                }
+                if (!sendFrame(Protocol::Frame{
+                        kCharacterDataAck.wire,
+                        EncodeCharacterDataAck(request.value().sessionHandle)},
+                        "NC_CHAR_CHARDATA_ACK 0x1005")) {
+                    connection->Close();
+                    return;
+                }
+
+                log("NC_CHAR_CHARDATA transaction complete session=" +
+                    std::to_string(request.value().sessionHandle) +
+                    " charNo=" + std::to_string(request.value().charNo));
+                continue;
+            }
+
             if (session.authenticated() && remote.has_value() && remote->serverId == 6 &&
                 frame.value().opcode != kS2SHeartbeatRequest.wire &&
                 frame.value().opcode != kS2SHeartbeatAck.wire) {
