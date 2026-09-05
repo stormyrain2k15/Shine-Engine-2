@@ -55,6 +55,11 @@ target_link_libraries(TW2012ZoneS2SPacketTests PRIVATE ShineCommon ShineProtocol
 target_include_directories(TW2012ZoneS2SPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012ZoneS2SPacketTests COMMAND TW2012ZoneS2SPacketTests)
 
+add_executable(TW2012CharacterDataPacketTests TW2012/CharacterDataPacketTests.cpp)
+target_link_libraries(TW2012CharacterDataPacketTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012CharacterDataPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012CharacterDataPacketTests COMMAND TW2012CharacterDataPacketTests)
+
 add_executable(TW2012ZoneConfigTests TW2012/ZoneConfigTests.cpp)
 target_link_libraries(TW2012ZoneConfigTests PRIVATE ShineCommon ShineTW2012ZoneCore)
 target_include_directories(TW2012ZoneConfigTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
