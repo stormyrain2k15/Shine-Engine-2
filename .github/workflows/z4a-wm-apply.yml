@@ -19,8 +19,9 @@ jobs:
           fetch-depth: 0
 
       - name: Patch WorldManager 0x101C boundary
-        shell: python
+        shell: bash
         run: |
+          python3 - <<'PY'
           from pathlib import Path
 
           path = Path('Shine/src/TW2012/WorldManager/Server.cpp')
@@ -115,6 +116,7 @@ jobs:
               raise SystemExit('Z3 0x101C boundary anchor not found')
           text = text.replace(old, new, 1)
           path.write_text(text)
+          PY
 
       - name: Commit Z4a WM bridge
         shell: bash
