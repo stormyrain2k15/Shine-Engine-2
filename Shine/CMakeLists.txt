@@ -19,6 +19,7 @@ add_library(ShineProtocol STATIC
     src/Protocol/TW2012/XorCipher.cpp
     src/Protocol/TW2012/LoginPackets.cpp
     src/Protocol/TW2012/CharacterLoginPackets.cpp
+    src/Protocol/TW2012/CharacterDataPackets.cpp
     src/Protocol/TW2012/AvatarPackets.cpp
     src/Protocol/TW2012/ZonePackets.cpp
     src/Protocol/TW2012/ZoneS2SPackets.cpp
