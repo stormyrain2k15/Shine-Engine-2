@@ -1,4 +1,5 @@
 #include "TW2012/CharacterService/SqlServerCharacterRepository.h"
+#include "TW2012/CharacterService/CharacterStateSqlContract.h"
 
 #include <sqlext.h>
 
@@ -94,6 +95,7 @@ bool GetRequired(
 Result<Protocol::TW2012::CharacterStateData>
 SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
     using namespace Protocol::TW2012;
+    namespace Columns = CharacterStateSql;
 
     std::scoped_lock lock(mutex_);
     if (charNo <= 0) {
@@ -160,8 +162,8 @@ SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
 
             SQLLEN indicator = 0;
             SQLINTEGER auxiliary = 0;
-            SQLWCHAR charId[41]{};
             SQLCHAR slot = 0;
+            SQLWCHAR charId[41]{};
             SQLCHAR level = 0;
             SQLUBIGINT experience = 0;
             SQLUSMALLINT currentHp = 0;
@@ -187,38 +189,53 @@ SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
             const auto required = [&](SQLUSMALLINT column, SQLSMALLINT type,
                                       SQLPOINTER value, SQLLEN bytes) {
                 if (GetRequired(statement.get(), column, type, value, bytes, indicator)) return true;
-                LogDiagnostic(SQL_HANDLE_STMT, statement.get(), "SQLGetData p_Char_GetAllData");
+                LogDiagnostic(
+                    SQL_HANDLE_STMT,
+                    statement.get(),
+                    "SQLGetData p_Char_GetAllData column=" + std::to_string(column));
                 return false;
             };
 
-            if (!required(1, SQL_C_SLONG, &auxiliary, sizeof(auxiliary)) ||
-                !required(2, SQL_C_WCHAR, charId, sizeof(charId)) ||
-                !required(3, SQL_C_UTINYINT, &slot, sizeof(slot)) ||
-                !required(4, SQL_C_UTINYINT, &level, sizeof(level)) ||
-                !required(5, SQL_C_UBIGINT, &experience, sizeof(experience)) ||
-                !required(6, SQL_C_USHORT, &currentHp, sizeof(currentHp)) ||
-                !required(7, SQL_C_USHORT, &currentSp, sizeof(currentSp)) ||
-                !required(8, SQL_C_ULONG, &legacyField, sizeof(legacyField)) ||
-                !required(9, SQL_C_USHORT, &hpStone, sizeof(hpStone)) ||
-                !required(10, SQL_C_USHORT, &spStone, sizeof(spStone)) ||
-                !required(11, SQL_C_USHORT, &powerStone, sizeof(powerStone)) ||
-                !required(12, SQL_C_USHORT, &guardStone, sizeof(guardStone)) ||
-                !required(13, SQL_C_UBIGINT, &cen, sizeof(cen)) ||
-                !required(14, SQL_C_ULONG, &fame, sizeof(fame)) ||
-                !required(15, SQL_C_ULONG, &flags, sizeof(flags)) ||
-                !required(16, SQL_C_UTINYINT, &adminLevel, sizeof(adminLevel)) ||
-                !required(17, SQL_C_WCHAR, currentMap, sizeof(currentMap)) ||
-                !required(18, SQL_C_ULONG, &x, sizeof(x)) ||
-                !required(19, SQL_C_ULONG, &y, sizeof(y)) ||
-                !required(20, SQL_C_UTINYINT, &direction, sizeof(direction)) ||
-                !required(21, SQL_C_USHORT, &prisonMinutes, sizeof(prisonMinutes)) ||
-                !required(22, SQL_C_ULONG, &pkCount, sizeof(pkCount)) ||
-                !required(23, SQL_C_UTINYINT, &pkYellowTime, sizeof(pkYellowTime))) {
+            // The original 2012 Character service reads p_Char_GetAllData by
+            // ordinal. In particular, ordinal 2 is slot and ordinal 3 is the
+            // character ID string. Reversing those two makes ODBC try to cast
+            // the character name to UTINYINT (SQLSTATE 22018).
+            if (!required(Columns::kAuxiliary, SQL_C_SLONG, &auxiliary, sizeof(auxiliary)) ||
+                !required(Columns::kSlot, SQL_C_UTINYINT, &slot, sizeof(slot)) ||
+                !required(Columns::kCharacterId, SQL_C_WCHAR, charId, sizeof(charId)) ||
+                !required(Columns::kLevel, SQL_C_UTINYINT, &level, sizeof(level)) ||
+                !required(Columns::kExperience, SQL_C_UBIGINT, &experience, sizeof(experience)) ||
+                !required(Columns::kCurrentHp, SQL_C_USHORT, &currentHp, sizeof(currentHp)) ||
+                !required(Columns::kCurrentSp, SQL_C_USHORT, &currentSp, sizeof(currentSp)) ||
+                !required(Columns::kLegacyField, SQL_C_ULONG, &legacyField, sizeof(legacyField)) ||
+                !required(Columns::kHpStone, SQL_C_USHORT, &hpStone, sizeof(hpStone)) ||
+                !required(Columns::kSpStone, SQL_C_USHORT, &spStone, sizeof(spStone)) ||
+                !required(Columns::kPowerStone, SQL_C_USHORT, &powerStone, sizeof(powerStone)) ||
+                !required(Columns::kGuardStone, SQL_C_USHORT, &guardStone, sizeof(guardStone)) ||
+                !required(Columns::kCen, SQL_C_UBIGINT, &cen, sizeof(cen)) ||
+                !required(Columns::kFame, SQL_C_ULONG, &fame, sizeof(fame)) ||
+                !required(Columns::kFlags, SQL_C_ULONG, &flags, sizeof(flags)) ||
+                !required(Columns::kAdminLevel, SQL_C_UTINYINT, &adminLevel, sizeof(adminLevel)) ||
+                !required(Columns::kCurrentMap, SQL_C_WCHAR, currentMap, sizeof(currentMap)) ||
+                !required(Columns::kX, SQL_C_ULONG, &x, sizeof(x)) ||
+                !required(Columns::kY, SQL_C_ULONG, &y, sizeof(y)) ||
+                !required(Columns::kDirection, SQL_C_UTINYINT, &direction, sizeof(direction)) ||
+                !required(Columns::kPrisonMinutes, SQL_C_USHORT, &prisonMinutes, sizeof(prisonMinutes)) ||
+                !required(Columns::kPkCount, SQL_C_ULONG, &pkCount, sizeof(pkCount)) ||
+                !required(Columns::kPkYellowTime, SQL_C_UTINYINT, &pkYellowTime, sizeof(pkYellowTime))) {
                 return Result<CharacterStateData>::Failure("p_Char_GetAllData returned invalid required data");
             }
-            for (SQLUSMALLINT i = 0; i < stats.size(); ++i) {
-                if (!required(static_cast<SQLUSMALLINT>(24 + i), SQL_C_UTINYINT,
-                              &stats[i], sizeof(stats[i]))) {
+
+            const std::array<SQLUSMALLINT, 6> statColumns{
+                Columns::kStrength,
+                Columns::kConstitute,
+                Columns::kDexterity,
+                Columns::kIntelligence,
+                Columns::kMentalPower,
+                Columns::kRedistributePoint,
+            };
+            for (std::size_t i = 0; i < stats.size(); ++i) {
+                if (!required(statColumns[i], SQL_C_UTINYINT, &stats[i], sizeof(stats[i]))) {
                     return Result<CharacterStateData>::Failure("p_Char_GetAllData returned invalid stat data");
                 }
             }
