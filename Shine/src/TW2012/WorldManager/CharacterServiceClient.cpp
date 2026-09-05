@@ -2,6 +2,7 @@
 
 #include "Net/TcpClient.h"
 #include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "TW2012/WorldManager/CharacterServiceHandshake.h"
 
@@ -230,6 +231,92 @@ Result<Protocol::Frame> CharacterServiceClient::Create(
     return Result<Protocol::Frame>::Failure("Character create response opcode mismatch");
 }
 
+Result<Protocol::TW2012::CharacterStateData> CharacterServiceClient::LoadState(
+    std::uint16_t sessionHandle,
+    std::int32_t charNo) {
+    using namespace Protocol::TW2012;
+
+    if (charNo <= 0) {
+        return Result<CharacterStateData>::Failure("Character state charNo must be positive");
+    }
+
+    std::scoped_lock requestLock(requestMutex_);
+    std::shared_ptr<Net::TcpConnection> connection;
+    {
+        std::unique_lock stateLock(stateMutex_);
+        const bool becameReady = responseCv_.wait_for(
+            stateLock,
+            std::chrono::seconds(5),
+            [&]() { return ready_.load() && static_cast<bool>(connection_); });
+        if (!becameReady) {
+            return Result<CharacterStateData>::Failure("Character service is not ready");
+        }
+
+        connection = connection_;
+        ClearPendingLocked();
+        pendingCharacterStateSession_ = sessionHandle;
+    }
+
+    auto encoded = Protocol::EncodeFrame(Protocol::Frame{
+        kCharacterDataRequest.wire,
+        EncodeCharacterDataRequest(CharacterDataRequest{
+            .sessionHandle = sessionHandle,
+            .charNo = charNo,
+        }),
+    });
+    if (!encoded.ok()) {
+        FailPending("Character CHARDATA_REQ encode failed: " + encoded.error());
+        return Result<CharacterStateData>::Failure(encoded.error());
+    }
+
+    {
+        std::scoped_lock sendLock(sendMutex_);
+        connection->Send(encoded.value());
+    }
+    if (!connection->IsOpen()) {
+        FailPending("Character service disconnected while sending CHARDATA_REQ");
+    } else {
+        Log("NC_CHAR_CHARDATA_REQ 0x1004 sent session=" +
+            std::to_string(sessionHandle) + " charNo=" + std::to_string(charNo));
+    }
+
+    CharacterStateData state;
+    {
+        std::unique_lock stateLock(stateMutex_);
+        const bool completed = responseCv_.wait_for(
+            stateLock,
+            std::chrono::seconds(5),
+            [&]() {
+                return (pendingCharacterBase_.has_value() &&
+                        pendingCharacterShape_.has_value() &&
+                        pendingCharacterStateAck_) ||
+                       !pendingError_.empty() ||
+                       !ready_.load();
+            });
+        if (!completed) {
+            ClearPendingLocked();
+            return Result<CharacterStateData>::Failure("Character CHARDATA_REQ timed out");
+        }
+        if (!pendingError_.empty()) {
+            const auto error = pendingError_;
+            ClearPendingLocked();
+            return Result<CharacterStateData>::Failure(error);
+        }
+        if (!pendingCharacterBase_.has_value() ||
+            !pendingCharacterShape_.has_value() ||
+            !pendingCharacterStateAck_) {
+            ClearPendingLocked();
+            return Result<CharacterStateData>::Failure(
+                "Character CHARDATA transaction ended before BASE/SHAPE/ACK");
+        }
+        state.base = *pendingCharacterBase_;
+        state.shape = *pendingCharacterShape_;
+        ClearPendingLocked();
+    }
+
+    return Result<CharacterStateData>::Success(state);
+}
+
 void CharacterServiceClient::Run() {
     using namespace Protocol::TW2012;
 
@@ -290,6 +377,81 @@ void CharacterServiceClient::Run() {
                     Log("Character S2S frame decode failed: " + frame.error());
                     protocolFailed = true;
                     break;
+                }
+
+                if (handshake.ready() &&
+                    (frame.value().opcode == kCharacterDataBaseCommand.wire ||
+                     frame.value().opcode == kCharacterDataShapeCommand.wire ||
+                     frame.value().opcode == kCharacterDataAck.wire)) {
+                    std::uint16_t responseSession = 0;
+                    std::optional<CharacterBaseData> base;
+                    std::optional<CharacterShapeData> shape;
+                    bool finalAck = false;
+
+                    if (frame.value().opcode == kCharacterDataBaseCommand.wire) {
+                        auto decoded = DecodeCharacterDataBaseResponse(frame.value().payload);
+                        if (!decoded.ok()) {
+                            Log("Character NC_CHAR_BASE_CMD rejected: " + decoded.error());
+                            protocolFailed = true;
+                            break;
+                        }
+                        responseSession = decoded.value().sessionHandle;
+                        base = decoded.value().base;
+                    } else if (frame.value().opcode == kCharacterDataShapeCommand.wire) {
+                        auto decoded = DecodeCharacterDataShapeResponse(frame.value().payload);
+                        if (!decoded.ok()) {
+                            Log("Character NC_CHAR_SHAPE_CMD rejected: " + decoded.error());
+                            protocolFailed = true;
+                            break;
+                        }
+                        responseSession = decoded.value().sessionHandle;
+                        shape = decoded.value().shape;
+                    } else {
+                        auto decoded = DecodeCharacterDataAck(frame.value().payload);
+                        if (!decoded.ok()) {
+                            Log("Character NC_CHAR_CHARDATA_ACK rejected: " + decoded.error());
+                            protocolFailed = true;
+                            break;
+                        }
+                        responseSession = decoded.value();
+                        finalAck = true;
+                    }
+
+                    bool delivered = false;
+                    {
+                        std::scoped_lock stateLock(stateMutex_);
+                        if (pendingCharacterStateSession_.has_value() &&
+                            *pendingCharacterStateSession_ == responseSession) {
+                            if (base.has_value() && !pendingCharacterBase_.has_value()) {
+                                pendingCharacterBase_ = *base;
+                                delivered = true;
+                            } else if (shape.has_value() && !pendingCharacterShape_.has_value()) {
+                                pendingCharacterShape_ = *shape;
+                                delivered = true;
+                            } else if (finalAck && !pendingCharacterStateAck_) {
+                                pendingCharacterStateAck_ = true;
+                                delivered = true;
+                            }
+                        }
+                    }
+                    if (delivered) {
+                        responseCv_.notify_all();
+                        if (base.has_value()) {
+                            Log("NC_CHAR_BASE_CMD 0x1007 received session=" +
+                                std::to_string(responseSession));
+                        } else if (shape.has_value()) {
+                            Log("NC_CHAR_SHAPE_CMD 0x1008 received session=" +
+                                std::to_string(responseSession));
+                        } else {
+                            Log("NC_CHAR_CHARDATA_ACK 0x1005 received session=" +
+                                std::to_string(responseSession));
+                        }
+                    } else {
+                        Log("unexpected/duplicate Character CHARDATA response session=" +
+                            std::to_string(responseSession) + " opcode=" +
+                            std::to_string(frame.value().opcode));
+                    }
+                    continue;
                 }
 
                 if (handshake.ready() &&
@@ -415,7 +577,8 @@ void CharacterServiceClient::Run() {
         {
             std::scoped_lock stateLock(stateMutex_);
             if (connection_ == connection) connection_.reset();
-            if (pendingSession_.has_value() && pendingError_.empty()) {
+            if ((pendingSession_.has_value() || pendingCharacterStateSession_.has_value()) &&
+                pendingError_.empty()) {
                 pendingError_ = "Character service disconnected";
             }
         }
@@ -428,7 +591,9 @@ void CharacterServiceClient::Run() {
 void CharacterServiceClient::FailPending(const std::string& error) {
     {
         std::scoped_lock stateLock(stateMutex_);
-        if (pendingSession_.has_value()) pendingError_ = error;
+        if (pendingSession_.has_value() || pendingCharacterStateSession_.has_value()) {
+            pendingError_ = error;
+        }
     }
     responseCv_.notify_all();
 }
@@ -439,6 +604,10 @@ void CharacterServiceClient::ClearPendingLocked() {
     pendingAlternateOpcode_.reset();
     pendingResponseOpcode_.reset();
     pendingResponse_.reset();
+    pendingCharacterStateSession_.reset();
+    pendingCharacterBase_.reset();
+    pendingCharacterShape_.reset();
+    pendingCharacterStateAck_ = false;
     pendingError_.clear();
 }
 
