@@ -22,19 +22,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          rm -rf /tmp/shine-source /tmp/shine-source.zip
           curl -fL 'https://sdmntprcentralus.oaiusercontent.com/files/00000000-fff8-81f5-92c3-af0282db8f78/raw?se=2026-09-05T22%3A00%3A05Z&sp=r&sv=2026-02-06&sr=b&scid=843c15d2-1a87-50a0-a8a8-3831aa9c4c07&skoid=2757bbe4-5137-4324-975b-acedc0bad279&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-09-04T23%3A28%3A27Z&ske=2026-09-05T23%3A28%3A27Z&sks=b&skv=2026-02-06&sig=XNMZMjcwN%2BgVpfoh7EtodtPH95i7StCYoV3%2BPap4ALE%3D' -o /tmp/shine-source.zip
           unzip -q /tmp/shine-source.zip -d /tmp/shine-source
-          cp -a /tmp/shine-source/. .
+          rm -rf Shine
+          cp -a /tmp/shine-source/Shine ./Shine
 
       - name: Commit imported source
         shell: bash
         run: |
           set -euo pipefail
           rm -rf migration
-          rm -f .github/workflows/bootstrap-source-import.yml
-          rm -f .github/workflows/direct-import.yml
           git config user.name 'Shine Engine 2 Importer'
           git config user.email 'actions@users.noreply.github.com'
-          git add -A
+          git add Shine migration
           git commit -m 'feat: import TW2012 Z3 reconstruction source'
           git push origin HEAD:main
