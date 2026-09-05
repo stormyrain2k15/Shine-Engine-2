@@ -1,0 +1,77 @@
+name: Shine TW2012
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Shine/**'
+      - '.github/workflows/shine-tw2012.yml'
+  workflow_dispatch:
+
+jobs:
+  portable-tests:
+    name: Portable C++20 tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ODBC headers
+        run: sudo apt-get update && sudo apt-get install -y unixodbc-dev
+
+      - name: Configure
+        run: cmake -S Shine -B Shine/out/ci-linux -DSHINE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build
+        run: cmake --build Shine/out/ci-linux --parallel
+
+      - name: Test
+        run: ctest --test-dir Shine/out/ci-linux --output-on-failure
+
+  windows-build-and-tests:
+    name: Windows x64 host + tests
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S Shine -B Shine/out/ci-windows -G "Visual Studio 17 2022" -A x64 -DSHINE_BUILD_TESTS=ON
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build Shine/out/ci-windows --config Release --parallel
+
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir Shine/out/ci-windows -C Release --output-on-failure
+
+      - name: Stage Z3 Zone service + file check package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Shine/out/z3-package | Out-Null
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/z3-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/z3-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/z3-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/z3-package/
+          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/z3-package/tw2012-login.toml
+          Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/z3-package/tw2012-worldmanager.toml
+          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/z3-package/tw2012-character.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/z3-package/tw2012-zone.toml
+          Copy-Item Shine/docs/runbook/z3-zone-service-file-check.md Shine/out/z3-package/z3-zone-service-file-check.md
+          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-worldmanager.cmd Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/z3-package/
+          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/z3-package/
+
+      - name: Upload Z3 Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShineTw2012-Z3-ZoneServiceFileCheck-Windows-x64
+          path: Shine/out/z3-package/
+          if-no-files-found: error
+          retention-days: 14
