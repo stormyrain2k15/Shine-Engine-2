@@ -27,6 +27,9 @@ public:
         std::uint8_t adminLevel,
         const Protocol::TW2012::AvatarCreateRequest& request) override;
 
+    Result<Protocol::TW2012::CharacterStateData> LoadState(
+        std::int32_t charNo) override;
+
 private:
     void LogDiagnostic(
         SQLSMALLINT handleType,
