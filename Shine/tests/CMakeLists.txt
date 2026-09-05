@@ -134,3 +134,5 @@ add_executable(TW2012S2SCaptureTraceTests TW2012/S2SCaptureTraceTests.cpp)
 target_link_libraries(TW2012S2SCaptureTraceTests PRIVATE ShineCommon ShineProtocol)
 target_include_directories(TW2012S2SCaptureTraceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012S2SCaptureTraceTests COMMAND TW2012S2SCaptureTraceTests)
+
+shine_add_test(TW2012CharacterStateSqlContractTests TW2012/CharacterStateSqlContractTests.cpp)
