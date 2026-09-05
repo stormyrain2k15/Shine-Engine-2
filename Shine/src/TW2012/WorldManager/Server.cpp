@@ -2,6 +2,7 @@
 
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/AvatarPackets.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/MiscPackets.h"
@@ -295,8 +296,68 @@ void Server::ServeZoneService(
                     std::to_string(registration->accountId) +
                     " charNo=" + std::to_string(registration->charNo) +
                     " charid=" + CharacterIdText(registration->characterId) +
-                    " charReg=" + std::to_string(registration->characterRegistrationNumber) +
-                    "; Z3 character-data boundary reached; BASE/SHAPE not fabricated");
+                    " charReg=" + std::to_string(registration->characterRegistrationNumber));
+
+                auto state = characterService_.LoadState(
+                    kCharacterSessionHandle,
+                    registration->charNo);
+                if (!state.ok()) {
+                    log("NC_CHAR_ZONE_CHARDATA_REQ Character state load failed charNo=" +
+                        std::to_string(registration->charNo) + ": " + state.error());
+                    continue;
+                }
+                if (state.value().base.characterId != registration->characterId) {
+                    log("NC_CHAR_ZONE_CHARDATA_REQ Character state ID mismatch expected=" +
+                        CharacterIdText(registration->characterId) +
+                        " got=" + CharacterIdText(state.value().base.characterId));
+                    continue;
+                }
+
+                auto base = state.value().base;
+                base.characterRegistrationNumber = registration->characterRegistrationNumber;
+                const ZoneRouteHeader stateRoute{
+                    .playerHandle = routed.value().route.playerHandle,
+                    .registrationNumber = registration->characterRegistrationNumber,
+                };
+
+                const auto baseBody = EncodeCharacterBaseData(base);
+                if (!sendFrame(Protocol::Frame{
+                        kZoneCharacterBaseCommand.wire,
+                        EncodeRoutedZonePayload(stateRoute, baseBody)})) {
+                    connection->Close();
+                    return;
+                }
+                log("NC_CHAR_ZONE_BASE_CMD 0x101F sent player=" +
+                    std::to_string(stateRoute.playerHandle) +
+                    " charReg=" + std::to_string(stateRoute.registrationNumber) +
+                    " charid=" + CharacterIdText(base.characterId) +
+                    " level=" + std::to_string(base.level));
+
+                const auto shapeBody = EncodeCharacterShapeData(state.value().shape);
+                if (!sendFrame(Protocol::Frame{
+                        kZoneCharacterShapeCommand.wire,
+                        EncodeRoutedZonePayload(stateRoute, shapeBody)})) {
+                    connection->Close();
+                    return;
+                }
+                log("NC_CHAR_ZONE_SHAPE_CMD 0x1020 sent player=" +
+                    std::to_string(stateRoute.playerHandle) +
+                    " charReg=" + std::to_string(stateRoute.registrationNumber) +
+                    " race=" + std::to_string(state.value().shape.race) +
+                    " class=" + std::to_string(state.value().shape.classId));
+
+                const auto ackBody = EncodeZoneCharacterDataAck(key.value().worldManagerHandle);
+                if (!sendFrame(Protocol::Frame{
+                        kZoneCharacterDataAck.wire,
+                        EncodeRoutedZonePayload(stateRoute, ackBody)})) {
+                    connection->Close();
+                    return;
+                }
+                log("NC_CHAR_ZONE_CHARDATA_ACK 0x101D sent player=" +
+                    std::to_string(stateRoute.playerHandle) +
+                    " charReg=" + std::to_string(stateRoute.registrationNumber) +
+                    " wldmanhandle=" + std::to_string(key.value().worldManagerHandle) +
+                    "; Z4a state return complete");
                 continue;
             }
 
