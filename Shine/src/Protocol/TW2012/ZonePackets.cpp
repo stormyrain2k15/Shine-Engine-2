@@ -5,6 +5,21 @@
 #include <algorithm>
 
 namespace Shine::Protocol::TW2012 {
+namespace {
+
+void AppendU16(ByteVector& out, std::uint16_t value) {
+    out.push_back(static_cast<Byte>(value & 0xFFU));
+    out.push_back(static_cast<Byte>((value >> 8U) & 0xFFU));
+}
+
+void AppendU32(ByteVector& out, std::uint32_t value) {
+    out.push_back(static_cast<Byte>(value & 0xFFU));
+    out.push_back(static_cast<Byte>((value >> 8U) & 0xFFU));
+    out.push_back(static_cast<Byte>((value >> 16U) & 0xFFU));
+    out.push_back(static_cast<Byte>((value >> 24U) & 0xFFU));
+}
+
+}
 
 Result<bool> ValidateZoneSeedRequest(ByteView payload) {
     if (!payload.empty()) {
@@ -54,6 +69,16 @@ Result<MapLoginRequest> ParseMapLoginRequest(ByteView payload) {
         payload.end());
 
     return Result<MapLoginRequest>::Success(std::move(request));
+}
+
+ByteVector EncodeMapLoginAck(const MapLoginAck& ack) {
+    ByteVector payload;
+    payload.reserve(kMapLoginAckPayloadSize);
+    AppendU16(payload, ack.characterHandle);
+    payload.insert(payload.end(), ack.parameterData.begin(), ack.parameterData.end());
+    AppendU32(payload, ack.x);
+    AppendU32(payload, ack.y);
+    return payload;
 }
 
 }
