@@ -246,15 +246,15 @@ void Server::ServeConnection(
 
             if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
                 frame.value().opcode == kGuildDbAllRequest.wire) {
-                if (frame.value().payload.size() != 1 ||
-                    frame.value().payload[0] != config_.worldId) {
-                    log("NC_GUILD_DB_ALL_REQ 0x7456 rejected: expected one-byte local world id");
+                auto opaque = DecodeGuildDbAllRequest(frame.value().payload);
+                if (!opaque.ok()) {
+                    log("NC_GUILD_DB_ALL_REQ 0x7456 rejected: " + opaque.error());
                     connection->Close();
                     return;
                 }
 
-                log("NC_GUILD_DB_ALL_REQ 0x7456 world=" +
-                    std::to_string(frame.value().payload[0]) +
+                log("NC_GUILD_DB_ALL_REQ 0x7456 opaque=" +
+                    std::to_string(opaque.value()) +
                     "; sending empty-success preload");
                 if (!sendFrame(Protocol::Frame{
                         kGuildDbAllAck.wire,
@@ -268,15 +268,15 @@ void Server::ServeConnection(
 
             if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
                 frame.value().opcode == kGuildDbTokenAllRequest.wire) {
-                if (frame.value().payload.size() != 1 ||
-                    frame.value().payload[0] != config_.worldId) {
-                    log("NC_GUILD_DB_TOKEN_ALL_REQ 0x74BC rejected: expected one-byte local world id");
+                auto opaque = DecodeGuildDbTokenAllRequest(frame.value().payload);
+                if (!opaque.ok()) {
+                    log("NC_GUILD_DB_TOKEN_ALL_REQ 0x74BC rejected: " + opaque.error());
                     connection->Close();
                     return;
                 }
 
-                log("NC_GUILD_DB_TOKEN_ALL_REQ 0x74BC world=" +
-                    std::to_string(frame.value().payload[0]) +
+                log("NC_GUILD_DB_TOKEN_ALL_REQ 0x74BC opaque=" +
+                    std::to_string(opaque.value()) +
                     "; sending empty-success preload");
                 if (!sendFrame(Protocol::Frame{
                         kGuildDbTokenAllAck.wire,
