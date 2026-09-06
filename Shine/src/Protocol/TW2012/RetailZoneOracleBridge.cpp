@@ -4,7 +4,9 @@
 #include "Protocol/TW2012/Opcodes.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
+#include <utility>
 
 namespace Shine::Protocol::TW2012 {
 namespace {
