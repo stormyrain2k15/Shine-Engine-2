@@ -85,6 +85,11 @@ target_link_libraries(TW2012MidBootstrapSessionTests PRIVATE ShineCommon ShinePr
 target_include_directories(TW2012MidBootstrapSessionTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012MidBootstrapSessionTests COMMAND TW2012MidBootstrapSessionTests)
 
+add_executable(TW2012MidMapCatalogTests TW2012/MidMapCatalogTests.cpp)
+target_link_libraries(TW2012MidMapCatalogTests PRIVATE ShineCommon ShineProtocol ShineTW2012ZoneCore)
+target_include_directories(TW2012MidMapCatalogTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012MidMapCatalogTests COMMAND TW2012MidMapCatalogTests)
+
 add_executable(TW2012S2SPacketTests TW2012/S2SPacketTests.cpp)
 target_link_libraries(TW2012S2SPacketTests PRIVATE ShineCommon ShineProtocol)
 target_include_directories(TW2012S2SPacketTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
