@@ -30,6 +30,11 @@ target_link_libraries(TW2012InboundFrameStreamTests PRIVATE ShineCommon ShinePro
 target_include_directories(TW2012InboundFrameStreamTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012InboundFrameStreamTests COMMAND TW2012InboundFrameStreamTests)
 
+add_executable(TW2012RetailZoneOracleBridgeTests TW2012/RetailZoneOracleBridgeTests.cpp)
+target_link_libraries(TW2012RetailZoneOracleBridgeTests PRIVATE ShineCommon ShineProtocol)
+target_include_directories(TW2012RetailZoneOracleBridgeTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012RetailZoneOracleBridgeTests COMMAND TW2012RetailZoneOracleBridgeTests)
+
 add_executable(TW2012ClientRequestTraceTests TW2012/ClientRequestTraceTests.cpp)
 target_link_libraries(TW2012ClientRequestTraceTests PRIVATE ShineCommon ShineProtocol)
 target_include_directories(TW2012ClientRequestTraceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
