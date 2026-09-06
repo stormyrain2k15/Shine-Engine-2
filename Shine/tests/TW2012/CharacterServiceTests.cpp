@@ -135,7 +135,7 @@ int main() {
 
     const auto academy = session.OnFrame(Frame{
         kGuildAcademyStartDbAllRequest.wire,
-        ByteVector{0x00}});
+        ByteVector{0x30}});
     CHECK(academy.ok());
     if (academy.ok()) {
         CHECK(academy.value().has_value());
