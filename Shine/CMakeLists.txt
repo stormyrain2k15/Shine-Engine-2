@@ -221,6 +221,16 @@ if(WIN32)
         ShineNet
     )
     target_compile_features(ShineTw2012Zone PRIVATE cxx_std_20)
+
+    add_executable(ShineTw2012ZoneOracleProxy
+        src/TW2012/ZoneOracleProxy/main.cpp
+    )
+    target_link_libraries(ShineTw2012ZoneOracleProxy PRIVATE
+        ShineCommon
+        ShineProtocol
+        ShineNet
+    )
+    target_compile_features(ShineTw2012ZoneOracleProxy PRIVATE cxx_std_20)
 endif()
 
 if(SHINE_BUILD_TESTS)
