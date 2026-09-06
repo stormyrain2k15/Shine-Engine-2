@@ -159,6 +159,7 @@ if(WIN32)
 
     add_executable(ShineTw2012Login
         src/TW2012/Login/WorldControlHub.cpp
+        src/TW2012/Login/WorldManagerS2SHub.cpp
         src/TW2012/Login/Server.cpp
         src/TW2012/Login/main.cpp
     )
