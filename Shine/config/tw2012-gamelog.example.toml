@@ -1,0 +1,4 @@
+bind_address = "127.0.0.1"
+port = 9101
+world_id = 0
+server_id = 3
