@@ -46,32 +46,36 @@ jobs:
         shell: pwsh
         run: ctest --test-dir Shine/out/ci-windows -C Release --output-on-failure
 
-      - name: Stage Z4a2 original Character EXE type package
+      - name: Stage retail oracle package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force Shine/out/z4a2-package | Out-Null
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/z4a2-package/
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/z4a2-package/
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/z4a2-package/
-          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/z4a2-package/
-          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/z4a2-package/tw2012-login.toml
-          Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/z4a2-package/tw2012-worldmanager.toml
-          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/z4a2-package/tw2012-character.toml
-          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/z4a2-package/tw2012-zone.toml
-          Copy-Item Shine/docs/runbook/z4a-character-state-return.md Shine/out/z4a2-package/z4a-character-state-return.md
-          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-worldmanager.cmd Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/z4a2-package/
-          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/z4a2-package/
+          New-Item -ItemType Directory -Force Shine/out/oracle-package | Out-Null
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/oracle-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/oracle-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/oracle-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012GameLog.exe Shine/out/oracle-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/oracle-package/
+          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/oracle-package/tw2012-login.toml
+          Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/oracle-package/tw2012-worldmanager.toml
+          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/oracle-package/tw2012-character.toml
+          Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/oracle-package/tw2012-gamelog.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/oracle-package/tw2012-zone.toml
+          Copy-Item Shine/docs/runbook/z4a-character-state-return.md Shine/out/oracle-package/z4a-character-state-return.md
+          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-worldmanager.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-gamelog.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-gamelog.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/oracle-package/
 
-      - name: Upload Z4a2 Windows package
+      - name: Upload retail oracle Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: ShineTw2012-Z4a2-OriginalCharacterBigintFix-Windows-x64
-          path: Shine/out/z4a2-package/
+          name: ShineTw2012-RetailOracle-GameLogShim-Windows-x64
+          path: Shine/out/oracle-package/
           if-no-files-found: error
           retention-days: 14
