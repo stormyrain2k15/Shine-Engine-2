@@ -16,6 +16,10 @@ int main() {
     CHECK(kUserAvatarInfoAck.wire == 0x0C13);
     CHECK(kGuildDbAllRequest.wire == 0x7456);
     CHECK(kGuildDbAllAck.wire == 0x7457);
+    const auto guildAllOpaque = DecodeGuildDbAllRequest(ByteVector({0x30}));
+    CHECK(guildAllOpaque.ok());
+    if (guildAllOpaque.ok()) CHECK(guildAllOpaque.value() == 0x30);
+    CHECK(!DecodeGuildDbAllRequest(ByteVector({})).ok());
     CHECK(EncodeGuildDbAllEmptySuccess() == ByteVector({0x41, 0x0C, 0x03, 0x00, 0x00}));
 
     const auto guildEmptyFrame = EncodeFrame(Frame{kGuildDbAllAck.wire, EncodeGuildDbAllEmptySuccess()});
@@ -27,6 +31,10 @@ int main() {
 
     CHECK(kGuildDbTokenAllRequest.wire == 0x74BC);
     CHECK(kGuildDbTokenAllAck.wire == 0x74BD);
+    const auto guildTokenOpaque = DecodeGuildDbTokenAllRequest(ByteVector({0xA5}));
+    CHECK(guildTokenOpaque.ok());
+    if (guildTokenOpaque.ok()) CHECK(guildTokenOpaque.value() == 0xA5);
+    CHECK(!DecodeGuildDbTokenAllRequest(ByteVector({0x00, 0x00})).ok());
     CHECK(EncodeGuildDbTokenAllEmptySuccess() == ByteVector({0x41, 0x0C, 0x03, 0x00, 0x00}));
 
     const auto guildTokenEmptyFrame = EncodeFrame(Frame{
@@ -92,9 +100,9 @@ int main() {
 
     CHECK(kGuildAcademyStartDbAllRequest.wire == 0x9801);
     CHECK(kGuildAcademyStartDbAllAck.wire == 0x9802);
-    const auto academyRequest = DecodeGuildAcademyStartDbAllRequest(ByteVector({0x00}));
+    const auto academyRequest = DecodeGuildAcademyStartDbAllRequest(ByteVector({0x30}));
     CHECK(academyRequest.ok());
-    if (academyRequest.ok()) CHECK(academyRequest.value() == 0);
+    if (academyRequest.ok()) CHECK(academyRequest.value() == 0x30);
     CHECK(!DecodeGuildAcademyStartDbAllRequest(ByteVector({})).ok());
     CHECK(EncodeGuildAcademyStartDbAllEmptySuccess() == ByteVector({
         0x80, 0x17, 0x03, 0x00, 0x00}));
