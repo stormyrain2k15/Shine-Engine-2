@@ -2,11 +2,14 @@
 
 #include "Common/Bytes.h"
 #include "Common/Result.h"
+#include "Protocol/Frame.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace Shine::Protocol::TW2012 {
 
@@ -41,5 +44,13 @@ struct MapLoginAck {
 [[nodiscard]] Result<ByteVector> EncodeZoneSeedAck(std::uint16_t xorPosition);
 [[nodiscard]] Result<MapLoginRequest> ParseMapLoginRequest(ByteView payload);
 [[nodiscard]] ByteVector EncodeMapLoginAck(const MapLoginAck& ack);
+
+// Diagnostic TW2012 retail-oracle fanout observed immediately before 0x1802.
+// BASE/SHAPE and registration-number fields are dynamic. The remaining starter
+// state is the captured Aqua level-1 baseline until the full Character->WM->Zone
+// state stream is reconstructed.
+[[nodiscard]] std::vector<Frame> BuildRetailMapLoginBootstrapFrames(
+    const CharacterBaseData& base,
+    const CharacterShapeData& shape);
 
 }
