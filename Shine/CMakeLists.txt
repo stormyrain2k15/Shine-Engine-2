@@ -72,6 +72,7 @@ target_compile_features(ShineTW2012CharacterCore PUBLIC cxx_std_20)
 
 add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/Config.cpp
+    src/TW2012/Zone/MapLoginParameterData.cpp
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
 )
