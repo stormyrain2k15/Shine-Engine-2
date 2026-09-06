@@ -1,13 +1,40 @@
 #include "TestSupport.h"
+#include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/ZonePackets.h"
 
 #include <array>
 #include <cstdint>
+#include <iomanip>
+#include <sstream>
 #include <string>
 
 using namespace Shine;
 using namespace Shine::Protocol::TW2012;
+
+namespace {
+
+std::string ToHex(ByteView bytes) {
+    std::ostringstream out;
+    out << std::hex << std::setfill('0');
+    for (const auto byte : bytes) {
+        out << std::setw(2) << static_cast<unsigned>(byte);
+    }
+    return out.str();
+}
+
+ByteVector FromHex(const std::string& hex) {
+    ByteVector out;
+    out.reserve(hex.size() / 2U);
+    for (std::size_t i = 0; i + 1U < hex.size(); i += 2U) {
+        const auto value = static_cast<unsigned>(std::stoul(hex.substr(i, 2U), nullptr, 16));
+        out.push_back(static_cast<Byte>(value));
+    }
+    return out;
+}
+
+}
 
 int main() {
     CHECK(kSeedRequest.normalized == 0x0206);
@@ -98,6 +125,50 @@ int main() {
     CHECK(encodedAck[kMapLoginAckCoordinateOffset + 5] == 0x77);
     CHECK(encodedAck[kMapLoginAckCoordinateOffset + 6] == 0x66);
     CHECK(encodedAck[kMapLoginAckCoordinateOffset + 7] == 0x55);
+
+    // Successful TW retail Zone trace at 93.461564 -> 93.607807 before 0x1802.
+    // BASE and SHAPE are dynamic; the remaining payloads are the observed Aqua
+    // level-1 bootstrap baseline used to test the missing pre-MAP_LOGIN_ACK fanout.
+    const auto retailBaseBytes = FromHex(
+        "190000004171756100000000000000000000000001010000000000000000000000000b000f00"
+        "e7030000e7030000000000000000000000000000526f754e00000000000000005b1700009c14"
+        "00000000000000000000000000000000000000000000");
+    auto retailBase = DecodeCharacterBaseData(retailBaseBytes);
+    CHECK(retailBase.ok());
+
+    const auto retailShapeBytes = FromHex("43000001");
+    auto retailShape = DecodeCharacterShapeData(retailShapeBytes);
+    CHECK(retailShape.ok());
+
+    if (retailBase.ok() && retailShape.ok()) {
+        const auto bootstrap = BuildRetailMapLoginBootstrapFrames(
+            retailBase.value(), retailShape.value());
+        CHECK(bootstrap.size() == 15);
+
+        const std::array<std::string, 15> expectedWire{
+            "633810190000004171756100000000000000000000000001010000000000000000000000000b000f00e7030000e7030000000000000000000000000000526f754e00000000000000005b1700009c14000000000000000000000000000000000000000000",
+            "06391043000001",
+            "083a10190000000100",
+            "083b10190000000000",
+            "08ce10190000000000",
+            "08d710190000000000",
+            "603d1000030700190000000700b80b00000000000000000000cc0b00000000000000000000606d00000000000000000000616d00000000000000000000497100000000000000000000167200000000000000000000177200000000000000000000",
+            "043e100000",
+            "a64710050905180024dc050000000000000000000000000a047cc133a90100180124dd050000000000000000000000000a087cc133a90100180224de050000000000000000000000000a0c7cc133a901000c0324b3b30000000000000000480424941100000000000000ffff00000000ffff00000000ffff00000000ffff0000000000000000000000000000000000ffffffffffffffffff000000000000000a147cc133a90100",
+            "4e4710010805480c20d60600000000000000ffff00000000ffff00000000ffff00000000ffff0000000000000000000000000000000000ffffffffffffffffff000000000000000a007cc133a90100",
+            "054710000f2d",
+            "084910000000000000",
+            "044a100000",
+            "064810ffffffff",
+            "12de1000000000000000001027000000000000",
+        };
+
+        for (std::size_t i = 0; i < bootstrap.size(); ++i) {
+            auto encoded = Shine::Protocol::EncodeFrame(bootstrap[i]);
+            CHECK(encoded.ok());
+            if (encoded.ok()) CHECK(ToHex(encoded.value()) == expectedWire[i]);
+        }
+    }
 
     return FinishTests("TW2012ZonePacketTests");
 }
