@@ -78,8 +78,22 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] Result<S2SConnectionRequest> DecodeS2SConnectionRequest(ByteView payload, std::uint8_t expectedServerId);
 [[nodiscard]] ByteVector EncodeS2SConnectionReady();
 [[nodiscard]] ByteVector EncodeS2SConnectionAck(std::uint8_t echoData);
+[[nodiscard]] inline Result<std::uint8_t> DecodeGuildDbAllRequest(ByteView payload) {
+    if (payload.size() != 1) {
+        return Result<std::uint8_t>::Failure(
+            "NC_GUILD_DB_ALL_REQ payload must be exactly 1 byte");
+    }
+    return Result<std::uint8_t>::Success(payload[0]);
+}
 [[nodiscard]] inline ByteVector EncodeGuildDbAllEmptySuccess() {
     return ByteVector{0x41, 0x0C, 0x03, 0x00, 0x00};
+}
+[[nodiscard]] inline Result<std::uint8_t> DecodeGuildDbTokenAllRequest(ByteView payload) {
+    if (payload.size() != 1) {
+        return Result<std::uint8_t>::Failure(
+            "NC_GUILD_DB_TOKEN_ALL_REQ payload must be exactly 1 byte");
+    }
+    return Result<std::uint8_t>::Success(payload[0]);
 }
 [[nodiscard]] inline ByteVector EncodeGuildDbTokenAllEmptySuccess() {
     return ByteVector{0x41, 0x0C, 0x03, 0x00, 0x00};
