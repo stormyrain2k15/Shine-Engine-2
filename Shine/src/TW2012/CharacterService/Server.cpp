@@ -289,6 +289,28 @@ void Server::ServeConnection(
             }
 
             if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
+                frame.value().opcode == kGuildTournamentDbGetRequest.wire) {
+                auto gtNo = DecodeGuildTournamentDbGetRequest(frame.value().payload);
+                if (!gtNo.ok()) {
+                    log("NC_GUILD_TOURNAMENT_DB_GET_REQ 0x7485 rejected: " + gtNo.error());
+                    connection->Close();
+                    return;
+                }
+
+                log("NC_GUILD_TOURNAMENT_DB_GET_REQ 0x7485 gtNo=" +
+                    std::to_string(gtNo.value()) +
+                    "; sending oracle-proven empty-success bootstrap");
+                if (!sendFrame(Protocol::Frame{
+                        kGuildTournamentDbGetAck.wire,
+                        EncodeGuildTournamentDbGetEmptySuccess()},
+                        "NC_GUILD_TOURNAMENT_DB_GET_ACK 0x7486")) {
+                    connection->Close();
+                    return;
+                }
+                continue;
+            }
+
+            if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
                 frame.value().opcode == kCharacterDataRequest.wire) {
                 auto request = DecodeCharacterDataRequest(frame.value().payload);
                 if (!request.ok()) {
