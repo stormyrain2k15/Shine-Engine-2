@@ -128,6 +128,15 @@ Result<std::optional<Protocol::Frame>> S2SSession::OnFrame(const Protocol::Frame
         });
     }
 
+    if (remote_.has_value() && remote_->serverId == 5 &&
+        frame.opcode == kMidInitCompleteCountCommand.wire) {
+        auto opaque = DecodeMidInitCompleteCountCommand(frame.payload);
+        if (!opaque.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(opaque.error());
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
+    }
+
     return Result<std::optional<Protocol::Frame>>::Failure(
         "unexpected S2S opcode after authentication");
 }
