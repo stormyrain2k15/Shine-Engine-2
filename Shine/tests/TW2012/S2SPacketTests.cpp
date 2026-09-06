@@ -97,14 +97,14 @@ int main() {
     if (academyRequest.ok()) CHECK(academyRequest.value() == 0);
     CHECK(!DecodeGuildAcademyStartDbAllRequest(ByteVector({})).ok());
     CHECK(EncodeGuildAcademyStartDbAllEmptySuccess() == ByteVector({
-        0x91, 0x17, 0x00, 0x00, 0x00}));
+        0x80, 0x17, 0x03, 0x00, 0x00}));
     const auto academyEmptyFrame = EncodeFrame(Frame{
         kGuildAcademyStartDbAllAck.wire,
         EncodeGuildAcademyStartDbAllEmptySuccess()});
     CHECK(academyEmptyFrame.ok());
     if (academyEmptyFrame.ok()) {
         CHECK(academyEmptyFrame.value() == ByteVector({
-            0x07, 0x02, 0x98, 0x91, 0x17, 0x00, 0x00, 0x00}));
+            0x07, 0x02, 0x98, 0x80, 0x17, 0x03, 0x00, 0x00}));
     }
 
     const S2SConnectionRequest request{
