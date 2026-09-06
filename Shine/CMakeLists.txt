@@ -84,6 +84,7 @@ add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/Config.cpp
     src/TW2012/Zone/MapLoginParameterData.cpp
     src/TW2012/Zone/MidBootstrapSession.cpp
+    src/TW2012/Zone/MidMapCatalog.cpp
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
 )
@@ -213,6 +214,7 @@ if(WIN32)
     target_compile_features(ShineTw2012GameLog PRIVATE cxx_std_20)
 
     add_executable(ShineTw2012Zone
+        src/TW2012/Zone/WorldManagerBootstrapClient.cpp
         src/TW2012/Zone/WorldManagerClient.cpp
         src/TW2012/Zone/Server.cpp
         src/TW2012/Zone/main.cpp
