@@ -106,6 +106,8 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
     bool havePort = false;
     bool haveWorldBindAddress = false;
     bool haveWorldPort = false;
+    bool haveControlBindAddress = false;
+    bool haveControlPort = false;
     bool haveLoginProcedure = false;
     bool inWorld = false;
     PendingWorld pending;
@@ -171,6 +173,20 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
                 }
                 config.worldPort = static_cast<std::uint16_t>(parsed.value());
                 haveWorldPort = true;
+            } else if (key == "control_bind_address") {
+                if (haveControlBindAddress) return Fail(lineNumber, "duplicate control_bind_address");
+                auto parsed = ParseString(value);
+                if (!parsed.ok() || parsed.value().empty()) return Fail(lineNumber, "invalid control_bind_address");
+                config.controlBindAddress = std::move(parsed).value();
+                haveControlBindAddress = true;
+            } else if (key == "control_port") {
+                if (haveControlPort) return Fail(lineNumber, "duplicate control_port");
+                auto parsed = ParseUnsigned(value);
+                if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) {
+                    return Fail(lineNumber, "control_port must be 1..65535");
+                }
+                config.controlPort = static_cast<std::uint16_t>(parsed.value());
+                haveControlPort = true;
             } else if (key == "log_level") {
                 auto parsed = ParseString(value);
                 if (!parsed.ok() || parsed.value().empty()) return Fail(lineNumber, "invalid log_level");
