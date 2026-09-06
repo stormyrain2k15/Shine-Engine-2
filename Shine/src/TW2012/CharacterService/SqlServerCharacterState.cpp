@@ -165,7 +165,7 @@ SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
             SQLCHAR slot = 0;
             SQLWCHAR charId[41]{};
             SQLCHAR level = 0;
-            SQLUBIGINT experience = 0;
+            SQLBIGINT experience = 0;
             SQLUSMALLINT currentHp = 0;
             SQLUSMALLINT currentSp = 0;
             SQLUINTEGER legacyField = 0;
@@ -173,7 +173,7 @@ SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
             SQLUSMALLINT spStone = 0;
             SQLUSMALLINT powerStone = 0;
             SQLUSMALLINT guardStone = 0;
-            SQLUBIGINT cen = 0;
+            SQLBIGINT cen = 0;
             SQLUINTEGER fame = 0;
             SQLUINTEGER flags = 0;
             SQLCHAR adminLevel = 0;
@@ -204,7 +204,7 @@ SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
                 !required(Columns::kSlot, SQL_C_UTINYINT, &slot, sizeof(slot)) ||
                 !required(Columns::kCharacterId, SQL_C_WCHAR, charId, sizeof(charId)) ||
                 !required(Columns::kLevel, SQL_C_UTINYINT, &level, sizeof(level)) ||
-                !required(Columns::kExperience, SQL_C_UBIGINT, &experience, sizeof(experience)) ||
+                !required(Columns::kExperience, SQL_C_SBIGINT, &experience, sizeof(experience)) ||
                 !required(Columns::kCurrentHp, SQL_C_USHORT, &currentHp, sizeof(currentHp)) ||
                 !required(Columns::kCurrentSp, SQL_C_USHORT, &currentSp, sizeof(currentSp)) ||
                 !required(Columns::kLegacyField, SQL_C_ULONG, &legacyField, sizeof(legacyField)) ||
@@ -212,7 +212,7 @@ SqlServerCharacterRepository::LoadState(std::int32_t charNo) {
                 !required(Columns::kSpStone, SQL_C_USHORT, &spStone, sizeof(spStone)) ||
                 !required(Columns::kPowerStone, SQL_C_USHORT, &powerStone, sizeof(powerStone)) ||
                 !required(Columns::kGuardStone, SQL_C_USHORT, &guardStone, sizeof(guardStone)) ||
-                !required(Columns::kCen, SQL_C_UBIGINT, &cen, sizeof(cen)) ||
+                !required(Columns::kCen, SQL_C_SBIGINT, &cen, sizeof(cen)) ||
                 !required(Columns::kFame, SQL_C_ULONG, &fame, sizeof(fame)) ||
                 !required(Columns::kFlags, SQL_C_ULONG, &flags, sizeof(flags)) ||
                 !required(Columns::kAdminLevel, SQL_C_UTINYINT, &adminLevel, sizeof(adminLevel)) ||
