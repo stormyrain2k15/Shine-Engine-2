@@ -25,6 +25,11 @@ target_link_libraries(TW2012LoginSessionTests PRIVATE ShineCommon ShineProtocol 
 target_include_directories(TW2012LoginSessionTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/TW2012")
 add_test(NAME TW2012LoginSessionTests COMMAND TW2012LoginSessionTests)
 
+add_executable(TW2012LoginWorldS2SSessionTests TW2012/LoginWorldS2SSessionTests.cpp)
+target_link_libraries(TW2012LoginWorldS2SSessionTests PRIVATE ShineCommon ShineProtocol ShineTW2012LoginCore)
+target_include_directories(TW2012LoginWorldS2SSessionTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012LoginWorldS2SSessionTests COMMAND TW2012LoginWorldS2SSessionTests)
+
 add_executable(TW2012InboundFrameStreamTests TW2012/InboundFrameStreamTests.cpp)
 target_link_libraries(TW2012InboundFrameStreamTests PRIVATE ShineCommon ShineProtocol)
 target_include_directories(TW2012InboundFrameStreamTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
