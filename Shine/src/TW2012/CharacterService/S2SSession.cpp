@@ -82,13 +82,9 @@ Result<std::optional<Protocol::Frame>> S2SSession::OnFrame(const Protocol::Frame
 
     if (remote_.has_value() && remote_->serverId == 5 &&
         frame.opcode == kGuildAcademyStartDbAllRequest.wire) {
-        auto world = DecodeGuildAcademyStartDbAllRequest(frame.payload);
-        if (!world.ok()) {
-            return Result<std::optional<Protocol::Frame>>::Failure(world.error());
-        }
-        if (world.value() != remote_->worldId) {
-            return Result<std::optional<Protocol::Frame>>::Failure(
-                "NC_GUILD_ACADEMY_START_DB_ALL_REQ world id mismatch");
+        auto opaque = DecodeGuildAcademyStartDbAllRequest(frame.payload);
+        if (!opaque.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(opaque.error());
         }
         return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
             kGuildAcademyStartDbAllAck.wire,
