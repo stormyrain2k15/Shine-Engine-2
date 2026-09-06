@@ -121,6 +121,30 @@ int main() {
         }
     }
 
+    const auto enterList = session.OnFrame(Frame{
+        kGuildTournamentEnterListDbGetRequest.wire,
+        ByteVector{0x00, 0x00, 0x00, 0x00}});
+    CHECK(enterList.ok());
+    if (enterList.ok()) {
+        CHECK(enterList.value().has_value());
+        if (enterList.value().has_value()) {
+            CHECK(enterList.value()->opcode == kGuildTournamentEnterListDbGetAck.wire);
+            CHECK(enterList.value()->payload == ByteVector({0x50, 0x0D, 0x03, 0x00, 0x00}));
+        }
+    }
+
+    const auto academy = session.OnFrame(Frame{
+        kGuildAcademyStartDbAllRequest.wire,
+        ByteVector{0x00}});
+    CHECK(academy.ok());
+    if (academy.ok()) {
+        CHECK(academy.value().has_value());
+        if (academy.value().has_value()) {
+            CHECK(academy.value()->opcode == kGuildAcademyStartDbAllAck.wire);
+            CHECK(academy.value()->payload == ByteVector({0x80, 0x17, 0x03, 0x00, 0x00}));
+        }
+    }
+
     const auto heartbeatRequest = session.OnFrame(Frame{kS2SHeartbeatRequest.wire, {}});
     CHECK(heartbeatRequest.ok());
     if (heartbeatRequest.ok()) {
