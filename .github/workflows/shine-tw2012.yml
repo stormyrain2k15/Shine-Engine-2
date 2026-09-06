@@ -61,6 +61,12 @@ jobs:
           Copy-Item Shine/config/tw2012-character.example.toml Shine/out/oracle-package/tw2012-character.toml
           Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/oracle-package/tw2012-gamelog.toml
           Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/oracle-package/tw2012-zone.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/oracle-package/tw2012-zone-0.toml
+          Copy-Item Shine/config/tw2012-zone-1.example.toml Shine/out/oracle-package/tw2012-zone-1.toml
+          Copy-Item Shine/config/tw2012-zone-2.example.toml Shine/out/oracle-package/tw2012-zone-2.toml
+          Copy-Item Shine/config/tw2012-zone-3.example.toml Shine/out/oracle-package/tw2012-zone-3.toml
+          Copy-Item Shine/config/tw2012-zone-4.example.toml Shine/out/oracle-package/tw2012-zone-4.toml
+          Copy-Item Shine/config/tw2012-zone-5.example.toml Shine/out/oracle-package/tw2012-zone-5.toml
           Copy-Item Shine/docs/runbook/z4a-character-state-return.md Shine/out/oracle-package/z4a-character-state-return.md
           Copy-Item Shine/docs/runbook/retail-zone-oracle-proxy.md Shine/out/oracle-package/retail-zone-oracle-proxy.md
           Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/oracle-package/
@@ -73,6 +79,8 @@ jobs:
           Copy-Item Shine/tools/start-tw2012-gamelog.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-zones.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-zones.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-zone-oracle-proxy.cmd Shine/out/oracle-package/
 
       - name: Upload retail oracle Windows package
