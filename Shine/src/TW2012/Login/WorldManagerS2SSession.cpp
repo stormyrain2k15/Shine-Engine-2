@@ -1,6 +1,7 @@
 #include "TW2012/Login/WorldManagerS2SSession.h"
 
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/S2SUserCount.h"
 
 namespace Shine::TW2012::Login {
 
@@ -66,6 +67,14 @@ Result<std::optional<Protocol::Frame>> WorldManagerS2SSession::OnFrame(
         if (!frame.payload.empty()) {
             return Result<std::optional<Protocol::Frame>>::Failure(
                 "NC_MISC_HEARTBEAT_ACK payload must be empty");
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
+    }
+
+    if (frame.opcode == kS2SUserCountCommand.wire) {
+        auto userCount = DecodeS2SUserCountCommand(frame.payload);
+        if (!userCount.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(userCount.error());
         }
         return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
     }

@@ -39,7 +39,12 @@ Server::Server(const Config& config, IAccountRepository& accounts)
       worldS2S_(
           config.worldBindAddress,
           config.worldPort,
-          [this](const std::string& message) { Log(message); }),
+          [this](const std::string& message) { Log(message); },
+          [this](std::uint8_t worldId, std::uint16_t currentUsers, std::uint16_t maxUsers) {
+              if (!worlds_.ApplyUserCount(worldId, currentUsers, maxUsers)) {
+                  Log("native WM user count for unconfigured world=" + std::to_string(worldId));
+              }
+          }),
       worldControl_(
           config.controlBindAddress,
           config.controlPort,

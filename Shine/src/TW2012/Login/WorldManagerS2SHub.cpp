@@ -3,6 +3,7 @@
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/S2SCaptureTrace.h"
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/S2SUserCount.h"
 #include "TW2012/Login/WorldManagerS2SSession.h"
 
 #include <array>
@@ -34,11 +35,13 @@ std::string Opcode(std::uint16_t opcode) {
 WorldManagerS2SHub::WorldManagerS2SHub(
     std::string bindAddress,
     std::uint16_t port,
-    DiagnosticSink diagnostics)
+    DiagnosticSink diagnostics,
+    PopulationSink populationSink)
     : bindAddress_(std::move(bindAddress)),
       port_(port),
       server_(bindAddress_, port_),
-      diagnostics_(std::move(diagnostics)) {}
+      diagnostics_(std::move(diagnostics)),
+      populationSink_(std::move(populationSink)) {}
 
 void WorldManagerS2SHub::Run() {
     Log("native WM S2S accepting on " + bindAddress_ + ':' + std::to_string(port_));
@@ -148,10 +151,30 @@ void WorldManagerS2SHub::ServeConnection(
                 }
             }
 
+            if (session.authenticated() && frame.value().opcode == kS2SUserCountCommand.wire) {
+                auto userCount = DecodeS2SUserCountCommand(frame.value().payload);
+                const auto& identity = session.remoteIdentity();
+                if (!userCount.ok() || !identity.has_value()) {
+                    log("NC_MISC_USER_COUNT_CMD state unavailable after validation");
+                    connection->Close();
+                    return;
+                }
+                if (populationSink_) {
+                    populationSink_(
+                        identity->worldId,
+                        userCount.value().currentUsers,
+                        userCount.value().maxUsers);
+                }
+                log("NC_MISC_USER_COUNT_CMD world=" + std::to_string(identity->worldId) +
+                    " current=" + std::to_string(userCount.value().currentUsers) +
+                    " max=" + std::to_string(userCount.value().maxUsers));
+            }
+
             if (session.authenticated() &&
                 frame.value().opcode != kS2SConnectionRequest.wire &&
                 frame.value().opcode != kS2SHeartbeatRequest.wire &&
-                frame.value().opcode != kS2SHeartbeatAck.wire) {
+                frame.value().opcode != kS2SHeartbeatAck.wire &&
+                frame.value().opcode != kS2SUserCountCommand.wire) {
                 log("CAPTURE opcode=0x" + Opcode(frame.value().opcode) +
                     " payload=" + std::to_string(frame.value().payload.size()) +
                     " raw=" + Hex(rawFrame));
@@ -184,6 +207,9 @@ void WorldManagerS2SHub::ServeConnection(
         }
     }
 
+    if (session.authenticated() && populationSink_ && session.remoteIdentity().has_value()) {
+        populationSink_(session.remoteIdentity()->worldId, 0, 0);
+    }
     log("S2S peer disconnected");
 }
 

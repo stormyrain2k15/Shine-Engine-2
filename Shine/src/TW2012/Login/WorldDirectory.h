@@ -3,6 +3,7 @@
 #include "Protocol/TW2012/LoginPackets.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -28,6 +29,29 @@ public:
             [worldId](const auto& world) { return world.id == worldId; });
         if (it == worlds_.end()) return false;
         it->status = status;
+        return true;
+    }
+
+    bool ApplyUserCount(
+        std::uint8_t worldId,
+        std::uint16_t currentUsers,
+        std::uint16_t maxUsers) {
+        std::lock_guard lock(mutex_);
+        const auto it = std::find_if(worlds_.begin(), worlds_.end(),
+            [worldId](const auto& world) { return world.id == worldId; });
+        if (it == worlds_.end()) return false;
+
+        if (maxUsers == 0) {
+            it->status = Protocol::TW2012::WorldStatus::Offline;
+            return true;
+        }
+
+        // Retail Login maps current/max through a configurable 12-byte
+        // LOGIN_USER_RATABLE. Its five percentage thresholds are not yet
+        // recovered. A non-zero capacity proves the WM is live; preserve the
+        // lowest known live bucket until that rate table is reconstructed.
+        (void)currentUsers;
+        it->status = Protocol::TW2012::WorldStatus::Low;
         return true;
     }
 
