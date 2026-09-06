@@ -23,7 +23,7 @@ public:
     [[nodiscard]] const std::optional<RemoteIdentity>& remoteIdentity() const noexcept { return remote_; }
 
 private:
-    static constexpr std::uint8_t kLoginServerId = 1;
+    static constexpr std::uint8_t kLoginServerId = 4;
     static constexpr std::uint8_t kWorldManagerServerId = 5;
 
     bool readySent_{};
