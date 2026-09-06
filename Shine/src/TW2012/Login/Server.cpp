@@ -36,14 +36,19 @@ std::uint16_t Server::MakeXorPosition() {
 Server::Server(const Config& config, IAccountRepository& accounts)
     : accounts_(accounts),
       worlds_(BuildWorldDirectory(config)),
-      worldControl_(
+      worldS2S_(
           config.worldBindAddress,
           config.worldPort,
+          [this](const std::string& message) { Log(message); }),
+      worldControl_(
+          config.controlBindAddress,
+          config.controlPort,
           worlds_,
           [this](const std::string& message) { Log(message); }),
       server_(config.bindAddress, config.port) {}
 
 void Server::Run() {
+    std::thread([this]() { worldS2S_.Run(); }).detach();
     std::thread([this]() { worldControl_.Run(); }).detach();
     Log("accepting TW2012 player connections");
     for (;;) {
@@ -107,6 +112,6 @@ void Server::Serve(std::unique_ptr<Net::TcpConnection> connection) {
 
 void Server::Log(const std::string& message) {
     std::scoped_lock lock(logMutex_);
-    std::cout << "[tw2012-login] " << message << '\n';
+    std::cout << "[tw2012-login] " << message << '\n' << std::flush;
 }
 }
