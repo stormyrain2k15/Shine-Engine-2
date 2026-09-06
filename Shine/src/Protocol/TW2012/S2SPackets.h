@@ -80,8 +80,23 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] inline ByteVector EncodeGuildDbTokenAllEmptySuccess() {
     return ByteVector{0x41, 0x0C, 0x03, 0x00, 0x00};
 }
-[[nodiscard]] Result<std::uint32_t> DecodeGuildTournamentDbGetRequest(ByteView payload);
-[[nodiscard]] ByteVector EncodeGuildTournamentDbGetEmptySuccess();
+[[nodiscard]] inline Result<std::uint32_t> DecodeGuildTournamentDbGetRequest(ByteView payload) {
+    if (payload.size() != 4) {
+        return Result<std::uint32_t>::Failure(
+            "NC_GUILD_TOURNAMENT_DB_GET_REQ payload must be exactly 4 bytes");
+    }
+    const auto gtNo = static_cast<std::uint32_t>(payload[0]) |
+        (static_cast<std::uint32_t>(payload[1]) << 8U) |
+        (static_cast<std::uint32_t>(payload[2]) << 16U) |
+        (static_cast<std::uint32_t>(payload[3]) << 24U);
+    return Result<std::uint32_t>::Success(gtNo);
+}
+[[nodiscard]] inline ByteVector EncodeGuildTournamentDbGetEmptySuccess() {
+    ByteVector payload(kGuildTournamentDbGetAckPayloadSize, 0);
+    payload[0] = 0x40;
+    payload[1] = 0x0D;
+    return payload;
+}
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
 [[nodiscard]] Result<AvatarListRequest> DecodeAvatarListRequest(ByteView payload);
