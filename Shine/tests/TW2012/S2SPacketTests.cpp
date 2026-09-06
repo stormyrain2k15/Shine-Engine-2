@@ -25,6 +25,19 @@ int main() {
             0x07, 0x57, 0x74, 0x41, 0x0C, 0x03, 0x00, 0x00}));
     }
 
+    CHECK(kGuildDbTokenAllRequest.wire == 0x74BC);
+    CHECK(kGuildDbTokenAllAck.wire == 0x74BD);
+    CHECK(EncodeGuildDbTokenAllEmptySuccess() == ByteVector({0x41, 0x0C, 0x03, 0x00, 0x00}));
+
+    const auto guildTokenEmptyFrame = EncodeFrame(Frame{
+        kGuildDbTokenAllAck.wire,
+        EncodeGuildDbTokenAllEmptySuccess()});
+    CHECK(guildTokenEmptyFrame.ok());
+    if (guildTokenEmptyFrame.ok()) {
+        CHECK(guildTokenEmptyFrame.value() == ByteVector({
+            0x07, 0xBD, 0x74, 0x41, 0x0C, 0x03, 0x00, 0x00}));
+    }
+
     const S2SConnectionRequest request{
         .echoData = 0,
         .serverToId = 2,
