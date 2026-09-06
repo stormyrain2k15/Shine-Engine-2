@@ -1,0 +1,58 @@
+name: Apply Z4a original Character EXE type fix
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'migration/z4a-bigint-fix.trigger'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Match original 2012 Character result types
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path('Shine/src/TW2012/CharacterService/SqlServerCharacterState.cpp')
+          s = p.read_text()
+          if s.count('SQLUBIGINT') != 2 or s.count('SQL_C_UBIGINT') != 2:
+              raise SystemExit('unexpected BIGINT source shape')
+          s = s.replace('SQLUBIGINT experience = 0;', 'SQLBIGINT experience = 0;')
+          s = s.replace('SQLUBIGINT cen = 0;', 'SQLBIGINT cen = 0;')
+          s = s.replace('SQL_C_UBIGINT', 'SQL_C_SBIGINT')
+          p.write_text(s)
+
+          p = Path('Shine/tests/TW2012/AvatarCreateHandlerTests.cpp')
+          s = p.read_text()
+          needle = '''        return createResult;\n    }\n\n    std::int32_t createResult{77};'''
+          repl = '''        return createResult;\n    }\n\n    Shine::Result<Shine::Protocol::TW2012::CharacterStateData> LoadState(\n        std::int32_t) override {\n        return Shine::Result<Shine::Protocol::TW2012::CharacterStateData>::Failure(\n            "unused by avatar-create test");\n    }\n\n    std::int32_t createResult{77};'''
+          if needle not in s:
+              raise SystemExit('AvatarCreateHandlerTests insertion point missing')
+          p.write_text(s.replace(needle, repl, 1))
+
+          p = Path('Shine/tests/TW2012/CharacterServiceTests.cpp')
+          s = p.read_text()
+          needle = '''        return 0;\n    }\n\n    std::uint32_t lastAccountId{};'''
+          repl = '''        return 0;\n    }\n\n    Shine::Result<Shine::Protocol::TW2012::CharacterStateData> LoadState(\n        std::int32_t) override {\n        return Shine::Result<Shine::Protocol::TW2012::CharacterStateData>::Failure(\n            "unused by roster/session test");\n    }\n\n    std::uint32_t lastAccountId{};'''
+          if needle not in s:
+              raise SystemExit('CharacterServiceTests insertion point missing')
+          p.write_text(s.replace(needle, repl, 1))
+          PY
+
+          rm -f migration/z4a-bigint-fix.trigger
+          rmdir migration 2>/dev/null || true
+          git config user.name 'Shine Z4a Importer'
+          git config user.email 'actions@users.noreply.github.com'
+          git add Shine migration
+          git commit -m 'fix: match 2012 Character BIGINT result types'
+          git push origin HEAD:main
