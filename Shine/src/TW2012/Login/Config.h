@@ -19,6 +19,8 @@ struct Config {
     std::uint16_t port{};
     std::string worldBindAddress{"127.0.0.1"};
     std::uint16_t worldPort{9015};
+    std::string controlBindAddress{"127.0.0.1"};
+    std::uint16_t controlPort{9017};
     std::string logLevel{"info"};
     std::string loginProcedure{"dbo.usp_User_loginGame_US"};
     std::vector<WorldConfig> worlds;
