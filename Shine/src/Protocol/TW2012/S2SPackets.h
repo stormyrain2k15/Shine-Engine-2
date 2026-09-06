@@ -189,7 +189,7 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] Result<ByteVector> EncodeAvatarCreateDataSuccess(
     std::uint16_t sessionHandle,
     const AvatarInformation& avatar);
-[[nodiscard]] Result<AvatarInfoResponseInfo> ValidateAvatarCreateDataSuccess(ByteView payload);
+[[nodiscard]] Result<AvatarCreateDataSuccessInfo> ValidateAvatarCreateDataSuccess(ByteView payload);
 [[nodiscard]] std::uint16_t CharacterCreateDatabaseError(std::int32_t result) noexcept;
 
 }
