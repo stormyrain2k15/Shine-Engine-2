@@ -246,6 +246,30 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
             Log("WMS 0x101D NC_CHAR_ZONE_CHARDATA_ACK wldmanhandle=" +
                 std::to_string(transfer.value().worldManagerHandle));
 
+            const auto bootstrapFrames = BuildRetailMapLoginBootstrapFrames(base, shape);
+            bool bootstrapFailed = false;
+            for (const auto& bootstrapFrame : bootstrapFrames) {
+                auto encodedBootstrap = Protocol::EncodeFrame(bootstrapFrame);
+                if (!encodedBootstrap.ok()) {
+                    Log("retail pre-1802 bootstrap frame encode failed: " +
+                        encodedBootstrap.error());
+                    connection->Close();
+                    bootstrapFailed = true;
+                    break;
+                }
+
+                Log(FormatServerTransmitTrace(bootstrapFrame, encodedBootstrap.value()));
+                connection->Send(encodedBootstrap.value());
+                if (!connection->IsOpen()) {
+                    Log("retail pre-1802 bootstrap send failed");
+                    bootstrapFailed = true;
+                    break;
+                }
+            }
+            if (bootstrapFailed) break;
+            Log("SERVER TX retail pre-1802 bootstrap frames=" +
+                std::to_string(bootstrapFrames.size()) + "; next=0x1802");
+
             const auto worldDataRoot = ResolveWorldDataRoot(config_);
             auto parameter = BuildMapLoginParameterData(worldDataRoot, base, shape);
             if (!parameter.ok()) {
