@@ -68,6 +68,34 @@ Result<std::optional<Protocol::Frame>> S2SSession::OnFrame(const Protocol::Frame
         return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
     }
 
+    if (remote_.has_value() && remote_->serverId == 5 &&
+        frame.opcode == kGuildTournamentEnterListDbGetRequest.wire) {
+        auto gtNo = DecodeGuildTournamentEnterListDbGetRequest(frame.payload);
+        if (!gtNo.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(gtNo.error());
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kGuildTournamentEnterListDbGetAck.wire,
+            EncodeGuildTournamentEnterListDbGetEmptySuccess(),
+        });
+    }
+
+    if (remote_.has_value() && remote_->serverId == 5 &&
+        frame.opcode == kGuildAcademyStartDbAllRequest.wire) {
+        auto world = DecodeGuildAcademyStartDbAllRequest(frame.payload);
+        if (!world.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(world.error());
+        }
+        if (world.value() != remote_->worldId) {
+            return Result<std::optional<Protocol::Frame>>::Failure(
+                "NC_GUILD_ACADEMY_START_DB_ALL_REQ world id mismatch");
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kGuildAcademyStartDbAllAck.wire,
+            EncodeGuildAcademyStartDbAllEmptySuccess(),
+        });
+    }
+
     return Result<std::optional<Protocol::Frame>>::Failure(
         "unexpected S2S opcode after authentication");
 }
