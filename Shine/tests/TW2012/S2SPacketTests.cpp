@@ -14,6 +14,16 @@ int main() {
     CHECK(kS2SHeartbeatAck.wire == 0x0805);
     CHECK(kUserAvatarListRequest.wire == 0x0C12);
     CHECK(kUserAvatarInfoAck.wire == 0x0C13);
+    CHECK(kGuildDbAllRequest.wire == 0x7456);
+    CHECK(kGuildDbAllAck.wire == 0x7457);
+    CHECK(EncodeGuildDbAllEmptySuccess() == ByteVector({0x41, 0x0C, 0x03, 0x00, 0x00}));
+
+    const auto guildEmptyFrame = EncodeFrame(Frame{kGuildDbAllAck.wire, EncodeGuildDbAllEmptySuccess()});
+    CHECK(guildEmptyFrame.ok());
+    if (guildEmptyFrame.ok()) {
+        CHECK(guildEmptyFrame.value() == ByteVector({
+            0x07, 0x57, 0x74, 0x41, 0x0C, 0x03, 0x00, 0x00}));
+    }
 
     const S2SConnectionRequest request{
         .echoData = 0,
