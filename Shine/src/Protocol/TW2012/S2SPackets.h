@@ -5,6 +5,7 @@
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -26,6 +27,8 @@ inline constexpr OpcodeDef kGuildDbTokenAllRequest = Define(0x1DBC);
 inline constexpr OpcodeDef kGuildDbTokenAllAck     = Define(0x1DBD);
 inline constexpr OpcodeDef kGuildTournamentDbGetRequest = Define(0x1D85);
 inline constexpr OpcodeDef kGuildTournamentDbGetAck     = Define(0x1D86);
+inline constexpr OpcodeDef kGuildTournamentDbSetMatchTimeRequest = Define(0x1D99);
+inline constexpr OpcodeDef kGuildTournamentDbSetMatchTimeAck     = Define(0x1D9A);
 inline constexpr OpcodeDef kGuildTournamentEnterListDbGetRequest = Define(0x1DF6);
 inline constexpr OpcodeDef kGuildTournamentEnterListDbGetAck     = Define(0x1DF7);
 inline constexpr OpcodeDef kGuildAcademyStartDbAllRequest = Define(0x2601);
@@ -38,6 +41,8 @@ inline constexpr OpcodeDef kAuctionExpirationTimeAck     = Define(0x2E03);
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
 inline constexpr std::size_t kGuildTournamentDbGetAckPayloadSize = 204;
+inline constexpr std::size_t kGuildTournamentDbSetMatchTimePayloadSize = 42;
+inline constexpr std::size_t kGuildTournamentMatchTimeCount = 9;
 inline constexpr std::size_t kAuctionExpirationRecordSize = 10;
 
 struct S2SConnectionRequest {
@@ -47,6 +52,11 @@ struct S2SConnectionRequest {
     std::uint8_t serverFromWorldNum{};
     std::uint8_t serverFromZoneNum{};
     std::uint16_t key{};
+};
+
+struct GuildTournamentDbSetMatchTimeRequest {
+    std::array<std::uint8_t, 6> opaquePrefix{};
+    std::array<std::int32_t, kGuildTournamentMatchTimeCount> matchTime{};
 };
 
 struct AvatarListRequest {
@@ -119,6 +129,34 @@ struct AvatarCreateDataSuccessInfo {
     payload[0] = 0x40;
     payload[1] = 0x0D;
     return payload;
+}
+[[nodiscard]] inline Result<GuildTournamentDbSetMatchTimeRequest> DecodeGuildTournamentDbSetMatchTimeRequest(
+    ByteView payload) {
+    if (payload.size() != kGuildTournamentDbSetMatchTimePayloadSize) {
+        return Result<GuildTournamentDbSetMatchTimeRequest>::Failure(
+            "NC_GUILD_TOURNAMENT_DB_SET_MATCH_TIME_REQ payload must be exactly 42 bytes");
+    }
+
+    GuildTournamentDbSetMatchTimeRequest request;
+    for (std::size_t i = 0; i < request.opaquePrefix.size(); ++i) {
+        request.opaquePrefix[i] = payload[i];
+    }
+    for (std::size_t i = 0; i < request.matchTime.size(); ++i) {
+        const auto offset = 6 + (i * 4);
+        const auto value = static_cast<std::uint32_t>(payload[offset]) |
+            (static_cast<std::uint32_t>(payload[offset + 1]) << 8U) |
+            (static_cast<std::uint32_t>(payload[offset + 2]) << 16U) |
+            (static_cast<std::uint32_t>(payload[offset + 3]) << 24U);
+        request.matchTime[i] = static_cast<std::int32_t>(value);
+    }
+    return Result<GuildTournamentDbSetMatchTimeRequest>::Success(request);
+}
+[[nodiscard]] inline ByteVector EncodeGuildTournamentDbSetMatchTimeSuccess(
+    const GuildTournamentDbSetMatchTimeRequest& request) {
+    return ByteVector{
+        0x40, 0x0D,
+        request.opaquePrefix[2], request.opaquePrefix[3],
+        request.opaquePrefix[4], request.opaquePrefix[5]};
 }
 [[nodiscard]] inline Result<std::uint32_t> DecodeGuildTournamentEnterListDbGetRequest(ByteView payload) {
     if (payload.size() != 4) {
