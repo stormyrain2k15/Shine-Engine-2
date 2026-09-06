@@ -123,7 +123,7 @@ struct AvatarCreateDataSuccessInfo {
     return Result<std::uint8_t>::Success(payload[0]);
 }
 [[nodiscard]] inline ByteVector EncodeGuildAcademyStartDbAllEmptySuccess() {
-    return ByteVector{0x91, 0x17, 0x00, 0x00, 0x00};
+    return ByteVector{0x80, 0x17, 0x03, 0x00, 0x00};
 }
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
