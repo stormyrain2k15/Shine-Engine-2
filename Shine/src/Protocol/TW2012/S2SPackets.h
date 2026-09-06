@@ -69,7 +69,9 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] Result<S2SConnectionRequest> DecodeS2SConnectionRequest(ByteView payload, std::uint8_t expectedServerId);
 [[nodiscard]] ByteVector EncodeS2SConnectionReady();
 [[nodiscard]] ByteVector EncodeS2SConnectionAck(std::uint8_t echoData);
-[[nodiscard]] ByteVector EncodeGuildDbAllEmptySuccess();
+[[nodiscard]] inline ByteVector EncodeGuildDbAllEmptySuccess() {
+    return ByteVector{0x41, 0x0C, 0x03, 0x00, 0x00};
+}
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
 [[nodiscard]] Result<AvatarListRequest> DecodeAvatarListRequest(ByteView payload);
