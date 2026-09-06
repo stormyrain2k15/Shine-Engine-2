@@ -26,6 +26,10 @@ inline constexpr OpcodeDef kGuildDbTokenAllRequest = Define(0x1DBC);
 inline constexpr OpcodeDef kGuildDbTokenAllAck     = Define(0x1DBD);
 inline constexpr OpcodeDef kGuildTournamentDbGetRequest = Define(0x1D85);
 inline constexpr OpcodeDef kGuildTournamentDbGetAck     = Define(0x1D86);
+inline constexpr OpcodeDef kGuildTournamentEnterListDbGetRequest = Define(0x1DF6);
+inline constexpr OpcodeDef kGuildTournamentEnterListDbGetAck     = Define(0x1DF7);
+inline constexpr OpcodeDef kGuildAcademyStartDbAllRequest = Define(0x2601);
+inline constexpr OpcodeDef kGuildAcademyStartDbAllAck     = Define(0x2602);
 
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
@@ -96,6 +100,30 @@ struct AvatarCreateDataSuccessInfo {
     payload[0] = 0x40;
     payload[1] = 0x0D;
     return payload;
+}
+[[nodiscard]] inline Result<std::uint32_t> DecodeGuildTournamentEnterListDbGetRequest(ByteView payload) {
+    if (payload.size() != 4) {
+        return Result<std::uint32_t>::Failure(
+            "NC_GUILD_TOURNAMENT_ENTER_LIST_DB_GET_REQ payload must be exactly 4 bytes");
+    }
+    const auto gtNo = static_cast<std::uint32_t>(payload[0]) |
+        (static_cast<std::uint32_t>(payload[1]) << 8U) |
+        (static_cast<std::uint32_t>(payload[2]) << 16U) |
+        (static_cast<std::uint32_t>(payload[3]) << 24U);
+    return Result<std::uint32_t>::Success(gtNo);
+}
+[[nodiscard]] inline ByteVector EncodeGuildTournamentEnterListDbGetEmptySuccess() {
+    return ByteVector{0x50, 0x0D, 0x03, 0x00, 0x00};
+}
+[[nodiscard]] inline Result<std::uint8_t> DecodeGuildAcademyStartDbAllRequest(ByteView payload) {
+    if (payload.size() != 1) {
+        return Result<std::uint8_t>::Failure(
+            "NC_GUILD_ACADEMY_START_DB_ALL_REQ payload must be exactly 1 byte");
+    }
+    return Result<std::uint8_t>::Success(payload[0]);
+}
+[[nodiscard]] inline ByteVector EncodeGuildAcademyStartDbAllEmptySuccess() {
+    return ByteVector{0x91, 0x17, 0x00, 0x00, 0x00};
 }
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
