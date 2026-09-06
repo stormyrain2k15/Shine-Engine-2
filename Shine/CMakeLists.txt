@@ -26,6 +26,7 @@ add_library(ShineProtocol STATIC
     src/Protocol/TW2012/S2SPackets.cpp
     src/Protocol/TW2012/S2SCaptureTrace.cpp
     src/Protocol/TW2012/TW2012InboundFrameStream.cpp
+    src/Protocol/TW2012/RetailZoneOracleBridge.cpp
 )
 target_link_libraries(ShineProtocol PUBLIC ShineCommon)
 target_include_directories(ShineProtocol PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
