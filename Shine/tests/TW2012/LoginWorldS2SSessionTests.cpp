@@ -24,18 +24,18 @@ int main() {
 
     const S2SConnectionRequest wmRequest{
         .echoData = 0,
-        .serverToId = 1,
+        .serverToId = 4,
         .serverFromId = 5,
         .serverFromWorldNum = 0,
         .serverFromZoneNum = 0,
     };
     const auto requestPayload = EncodeS2SConnectionRequest(wmRequest);
-    CHECK(requestPayload == ByteVector({0x00, 0x01, 0x05, 0x00, 0x00, 0x06, 0x00}));
+    CHECK(requestPayload == ByteVector({0x00, 0x04, 0x05, 0x00, 0x00, 0x09, 0x00}));
     const auto requestRaw = EncodeFrame(Frame{kS2SConnectionRequest.wire, requestPayload});
     CHECK(requestRaw.ok());
     if (requestRaw.ok()) {
         CHECK(requestRaw.value() == ByteVector({
-            0x09, 0x02, 0x08, 0x00, 0x01, 0x05, 0x00, 0x00, 0x06, 0x00}));
+            0x09, 0x02, 0x08, 0x00, 0x04, 0x05, 0x00, 0x00, 0x09, 0x00}));
     }
 
     const auto ack = session.OnFrame(Frame{kS2SConnectionRequest.wire, requestPayload});
@@ -82,7 +82,7 @@ int main() {
     CHECK(wrongSource.OnAccepted().ok());
     const S2SConnectionRequest zoneRequest{
         .echoData = 0,
-        .serverToId = 1,
+        .serverToId = 4,
         .serverFromId = 6,
         .serverFromWorldNum = 0,
         .serverFromZoneNum = 0,
