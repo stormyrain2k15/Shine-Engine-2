@@ -17,18 +17,19 @@ function Start-RetailZone([int]$zone) {
     Write-Host ("Started TW2012 Zone {0} PID={1} config={2}" -f $zone, $process.Id, $config)
 }
 
-Write-Host "Starting CN2012 retail world-0 Zone topology..."
-Write-Host "  Zone 0 seeds the MoePromise Instance Dungeon catalog first."
-Write-Host "  Remaining Zones start after the bootstrap window, matching the healthy WM ordering."
+Write-Host "Starting the known-healthy CN2012 world-0 Zone topology..."
+Write-Host "  Zone 4 starts first and seeds the MoePromise Instance Dungeon catalog."
+Write-Host "  Zones 3, 0, 2, 1 then join in the ordering seen in the healthy WM log."
+Write-Host "  Five Zone processes x four WM sessions = the healthy 20/200 WM session state."
 Write-Host ""
 
-Start-RetailZone 0
+Start-RetailZone 4
 Start-Sleep -Seconds 2
 
-foreach ($zone in 1..5) {
+foreach ($zone in @(3, 0, 2, 1)) {
     Start-RetailZone $zone
     Start-Sleep -Milliseconds 250
 }
 
 Write-Host ""
-Write-Host "All six Zone processes launched. Each process maintains four WM S2S sessions."
+Write-Host "Known-healthy five-Zone topology launched. Zone 5 config remains packaged for separate oracle work."
