@@ -7,6 +7,7 @@
 #include "Protocol/TW2012/XorCipher.h"
 #include "Protocol/TW2012/ZonePackets.h"
 #include "Protocol/TW2012/ZoneS2SPackets.h"
+#include "TW2012/Zone/MapLoginParameterData.h"
 #include "TW2012/Zone/PlayerSession.h"
 #include "TW2012/Zone/ShnFileChecksum.h"
 
@@ -29,6 +30,15 @@ std::string FixedText(const std::array<Byte, N>& bytes) {
         out.push_back(static_cast<char>(byte));
     }
     return out;
+}
+
+std::filesystem::path ResolveWorldDataRoot(const Config& config) {
+    const auto serverLayout = std::filesystem::path(config.shnDataRoot) / "World";
+    if (std::filesystem::exists(serverLayout / "ChrCommon.txt")) return serverLayout;
+
+    const auto packaged = std::filesystem::current_path() / "World";
+    if (std::filesystem::exists(packaged / "ChrCommon.txt")) return packaged;
+    return serverLayout;
 }
 
 }
@@ -61,6 +71,7 @@ void Server::Run() {
         std::to_string(config_.worldId) + " zone=" + std::to_string(config_.zoneId));
     Log("SHN file check root=" + std::filesystem::absolute(config_.shnDataRoot).string() +
         " files=" + std::to_string(kCheckedShnFileCount));
+    Log("World parameter root=" + std::filesystem::absolute(ResolveWorldDataRoot(config_)).string());
 
     for (;;) {
         auto accepted = playerServer_.Accept();
@@ -213,8 +224,43 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 " hairColor=" + std::to_string(shape.hairColor) +
                 " face=" + std::to_string(shape.faceShape));
             Log("WMS 0x101D NC_CHAR_ZONE_CHARDATA_ACK wldmanhandle=" +
-                std::to_string(transfer.value().worldManagerHandle) +
-                "; Z4a boundary reached; exact 0x1802 MAP_LOGIN_ACK deferred");
+                std::to_string(transfer.value().worldManagerHandle));
+
+            const auto worldDataRoot = ResolveWorldDataRoot(config_);
+            auto parameter = BuildMapLoginParameterData(worldDataRoot, base, shape);
+            if (!parameter.ok()) {
+                Log("MAP_LOGIN_ACK parameter build failed: " + parameter.error());
+                connection->Close();
+                break;
+            }
+
+            MapLoginAck ack;
+            ack.characterHandle = playerHandle;
+            ack.parameterData = parameter.value();
+            ack.x = base.x;
+            ack.y = base.y;
+
+            auto encodedAck = Protocol::EncodeFrame(
+                Protocol::Frame{kMapLoginAck.wire, EncodeMapLoginAck(ack)});
+            if (!encodedAck.ok()) {
+                Log("MAP_LOGIN_ACK frame encode failed: " + encodedAck.error());
+                connection->Close();
+                break;
+            }
+
+            auto ackFrame = Protocol::DecodeFrame(encodedAck.value());
+            if (ackFrame.ok()) Log(FormatServerTransmitTrace(ackFrame.value(), encodedAck.value()));
+            connection->Send(encodedAck.value());
+            if (!connection->IsOpen()) {
+                Log("MAP_LOGIN_ACK send failed");
+                break;
+            }
+
+            Log("SERVER TX 0x1802 NC_MAP_LOGIN_ACK charhandle=" +
+                std::to_string(playerHandle) +
+                " payload=238 x=" + std::to_string(base.x) +
+                " y=" + std::to_string(base.y) +
+                "; awaiting client 0x1803 boundary");
         }
     }
 
