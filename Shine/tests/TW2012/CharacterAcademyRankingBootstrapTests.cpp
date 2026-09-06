@@ -38,5 +38,17 @@ int main() {
         }
     }
 
+    const auto auctionExpiration = session.OnFrame(Frame{
+        0xB802,
+        ByteVector{0xF0, 0x00}});
+    CHECK(auctionExpiration.ok());
+    if (auctionExpiration.ok()) {
+        CHECK(auctionExpiration.value().has_value());
+        if (auctionExpiration.value().has_value()) {
+            CHECK(auctionExpiration.value()->opcode == 0xB803);
+            CHECK(auctionExpiration.value()->payload == ByteVector({0x00, 0x00}));
+        }
+    }
+
     return FinishTests("TW2012CharacterAcademyRankingBootstrapTests");
 }
