@@ -42,6 +42,7 @@ target_compile_features(ShineLoginCore PUBLIC cxx_std_20)
 add_library(ShineTW2012LoginCore STATIC
     src/TW2012/Login/Session.cpp
     src/TW2012/Login/Config.cpp
+    src/TW2012/Login/WorldManagerS2SSession.cpp
 )
 target_link_libraries(ShineTW2012LoginCore PUBLIC ShineCommon ShineProtocol)
 target_include_directories(ShineTW2012LoginCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -180,6 +181,7 @@ if(WIN32)
         ShineCommon
         ShineProtocol
         ShineTW2012WorldCore
+        ShineTW2012WorldPersistence
         ShineNet
     )
     target_compile_features(ShineTw2012WorldManager PRIVATE cxx_std_20)
@@ -210,6 +212,7 @@ if(WIN32)
     target_compile_features(ShineTw2012GameLog PRIVATE cxx_std_20)
 
     add_executable(ShineTw2012Zone
+        src/TW2012/Zone/CharacterServiceClient.cpp
         src/TW2012/Zone/WorldManagerClient.cpp
         src/TW2012/Zone/Server.cpp
         src/TW2012/Zone/main.cpp
