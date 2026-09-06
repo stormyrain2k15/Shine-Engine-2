@@ -5,6 +5,7 @@
 #include "TW2012/Login/Config.h"
 #include "TW2012/Login/WorldControlHub.h"
 #include "TW2012/Login/WorldDirectory.h"
+#include "TW2012/Login/WorldManagerS2SHub.h"
 
 #include <cstdint>
 #include <memory>
@@ -25,6 +26,7 @@ private:
 
     IAccountRepository& accounts_;
     WorldDirectory worlds_;
+    WorldManagerS2SHub worldS2S_;
     WorldControlHub worldControl_;
     Net::TcpServer server_;
     std::mutex logMutex_;
