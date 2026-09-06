@@ -55,12 +55,14 @@ jobs:
           Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/oracle-package/
           Copy-Item Shine/out/ci-windows/Release/ShineTw2012GameLog.exe Shine/out/oracle-package/
           Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/oracle-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012ZoneOracleProxy.exe Shine/out/oracle-package/
           Copy-Item Shine/config/tw2012-login.example.toml Shine/out/oracle-package/tw2012-login.toml
           Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/oracle-package/tw2012-worldmanager.toml
           Copy-Item Shine/config/tw2012-character.example.toml Shine/out/oracle-package/tw2012-character.toml
           Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/oracle-package/tw2012-gamelog.toml
           Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/oracle-package/tw2012-zone.toml
           Copy-Item Shine/docs/runbook/z4a-character-state-return.md Shine/out/oracle-package/z4a-character-state-return.md
+          Copy-Item Shine/docs/runbook/retail-zone-oracle-proxy.md Shine/out/oracle-package/retail-zone-oracle-proxy.md
           Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/oracle-package/
@@ -71,11 +73,12 @@ jobs:
           Copy-Item Shine/tools/start-tw2012-gamelog.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-tw2012-zone-oracle-proxy.cmd Shine/out/oracle-package/
 
       - name: Upload retail oracle Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: ShineTw2012-RetailOracle-GameLogShim-Windows-x64
+          name: ShineTw2012-RetailOracle-ChecksumBridge-Windows-x64
           path: Shine/out/oracle-package/
           if-no-files-found: error
           retention-days: 14
