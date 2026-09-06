@@ -15,6 +15,8 @@ int main() {
     CHECK(kSeedAck.wire == 0x0807);
     CHECK(kMapLoginRequest.normalized == 0x0601);
     CHECK(kMapLoginRequest.wire == 0x1801);
+    CHECK(kMapLoginAck.normalized == 0x0602);
+    CHECK(kMapLoginAck.wire == 0x1802);
 
     CHECK(ValidateZoneSeedRequest(ByteView{}).ok());
 
@@ -71,6 +73,31 @@ int main() {
 
     ByteVector longMapLogin(kMapLoginRequestPayloadSize + 1U, 0x00);
     CHECK(!ParseMapLoginRequest(longMapLogin).ok());
+
+    MapLoginAck ack;
+    ack.characterHandle = 0x1234;
+    for (std::size_t i = 0; i < ack.parameterData.size(); ++i) {
+        ack.parameterData[i] = static_cast<Byte>(i & 0xFFU);
+    }
+    ack.x = 0x11223344U;
+    ack.y = 0x55667788U;
+
+    auto encodedAck = EncodeMapLoginAck(ack);
+    CHECK(encodedAck.size() == kMapLoginAckPayloadSize);
+    CHECK(encodedAck.size() == 238);
+    CHECK(encodedAck[0] == 0x34);
+    CHECK(encodedAck[1] == 0x12);
+    CHECK(encodedAck[kMapLoginAckParameterOffset] == 0x00);
+    CHECK(encodedAck[kMapLoginAckParameterOffset + 1] == 0x01);
+    CHECK(encodedAck[kMapLoginAckParameterOffset + 227] == 0xE3);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 0] == 0x44);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 1] == 0x33);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 2] == 0x22);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 3] == 0x11);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 4] == 0x88);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 5] == 0x77);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 6] == 0x66);
+    CHECK(encodedAck[kMapLoginAckCoordinateOffset + 7] == 0x55);
 
     return FinishTests("TW2012ZonePacketTests");
 }
