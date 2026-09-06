@@ -181,7 +181,6 @@ if(WIN32)
         ShineCommon
         ShineProtocol
         ShineTW2012WorldCore
-        ShineTW2012WorldPersistence
         ShineNet
     )
     target_compile_features(ShineTw2012WorldManager PRIVATE cxx_std_20)
@@ -212,7 +211,6 @@ if(WIN32)
     target_compile_features(ShineTw2012GameLog PRIVATE cxx_std_20)
 
     add_executable(ShineTw2012Zone
-        src/TW2012/Zone/CharacterServiceClient.cpp
         src/TW2012/Zone/WorldManagerClient.cpp
         src/TW2012/Zone/Server.cpp
         src/TW2012/Zone/main.cpp
