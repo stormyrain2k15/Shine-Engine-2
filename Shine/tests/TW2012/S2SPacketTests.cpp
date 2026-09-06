@@ -38,6 +38,41 @@ int main() {
             0x07, 0xBD, 0x74, 0x41, 0x0C, 0x03, 0x00, 0x00}));
     }
 
+    CHECK(kGuildTournamentDbGetRequest.wire == 0x7485);
+    CHECK(kGuildTournamentDbGetAck.wire == 0x7486);
+    CHECK(kGuildTournamentDbGetAckPayloadSize == 204);
+
+    const ByteVector tournamentRequestPayload{0x4E, 0x4E, 0x45, 0x43};
+    const auto tournamentRequest = DecodeGuildTournamentDbGetRequest(tournamentRequestPayload);
+    CHECK(tournamentRequest.ok());
+    if (tournamentRequest.ok()) {
+        CHECK(tournamentRequest.value() == 0x43454E4Eu);
+    }
+    CHECK(!DecodeGuildTournamentDbGetRequest(ByteVector({0x00, 0x00, 0x00})).ok());
+
+    const auto tournamentEmpty = EncodeGuildTournamentDbGetEmptySuccess();
+    CHECK(tournamentEmpty.size() == kGuildTournamentDbGetAckPayloadSize);
+    if (tournamentEmpty.size() == kGuildTournamentDbGetAckPayloadSize) {
+        CHECK(tournamentEmpty[0] == 0x40);
+        CHECK(tournamentEmpty[1] == 0x0D);
+        for (std::size_t i = 2; i < tournamentEmpty.size(); ++i) {
+            CHECK(tournamentEmpty[i] == 0x00);
+        }
+    }
+
+    const auto tournamentEmptyFrame = EncodeFrame(Frame{
+        kGuildTournamentDbGetAck.wire,
+        tournamentEmpty});
+    CHECK(tournamentEmptyFrame.ok());
+    if (tournamentEmptyFrame.ok()) {
+        CHECK(tournamentEmptyFrame.value().size() == 207);
+        CHECK(tournamentEmptyFrame.value()[0] == 0xCE);
+        CHECK(tournamentEmptyFrame.value()[1] == 0x86);
+        CHECK(tournamentEmptyFrame.value()[2] == 0x74);
+        CHECK(tournamentEmptyFrame.value()[3] == 0x40);
+        CHECK(tournamentEmptyFrame.value()[4] == 0x0D);
+    }
+
     const S2SConnectionRequest request{
         .echoData = 0,
         .serverToId = 2,
