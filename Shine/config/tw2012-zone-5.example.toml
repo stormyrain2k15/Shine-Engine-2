@@ -1,0 +1,8 @@
+# TW2012 CN2012 retail topology: world 0, Zone 5.
+player_bind_address = "127.0.0.1"
+player_port = 9130
+world_manager_host = "127.0.0.1"
+world_manager_port = 9115
+world_id = 0
+zone_id = 5
+shn_data_root = "../9Data/Hero"
