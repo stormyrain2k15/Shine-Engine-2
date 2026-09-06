@@ -104,6 +104,18 @@ Result<std::optional<Protocol::Frame>> S2SSession::OnFrame(const Protocol::Frame
         });
     }
 
+    if (remote_.has_value() && remote_->serverId == 5 &&
+        frame.opcode == kAuctionExpirationTimeRequest.wire) {
+        auto expirationTime = DecodeAuctionExpirationTimeRequest(frame.payload);
+        if (!expirationTime.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(expirationTime.error());
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kAuctionExpirationTimeAck.wire,
+            EncodeAuctionExpirationTimeEmptyAck(),
+        });
+    }
+
     return Result<std::optional<Protocol::Frame>>::Failure(
         "unexpected S2S opcode after authentication");
 }
