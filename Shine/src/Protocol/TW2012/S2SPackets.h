@@ -30,6 +30,8 @@ inline constexpr OpcodeDef kGuildTournamentEnterListDbGetRequest = Define(0x1DF6
 inline constexpr OpcodeDef kGuildTournamentEnterListDbGetAck     = Define(0x1DF7);
 inline constexpr OpcodeDef kGuildAcademyStartDbAllRequest = Define(0x2601);
 inline constexpr OpcodeDef kGuildAcademyStartDbAllAck     = Define(0x2602);
+inline constexpr OpcodeDef kGuildAcademyStartDbGetRankingListRequest = Define(0x2603);
+inline constexpr OpcodeDef kGuildAcademyStartDbGetRankingListAck     = Define(0x2604);
 
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
@@ -138,6 +140,23 @@ struct AvatarCreateDataSuccessInfo {
 }
 [[nodiscard]] inline ByteVector EncodeGuildAcademyStartDbAllEmptySuccess() {
     return ByteVector{0x80, 0x17, 0x03, 0x00, 0x00};
+}
+[[nodiscard]] inline Result<std::uint32_t> DecodeGuildAcademyStartDbGetRankingListRequest(ByteView payload) {
+    if (payload.size() != 4) {
+        return Result<std::uint32_t>::Failure(
+            "NC_GUILD_ACADEMY_START_DB_GET_RANKING_LIST_REQ payload must be exactly 4 bytes");
+    }
+    const auto roundTime = static_cast<std::uint32_t>(payload[0]) |
+        (static_cast<std::uint32_t>(payload[1]) << 8U) |
+        (static_cast<std::uint32_t>(payload[2]) << 16U) |
+        (static_cast<std::uint32_t>(payload[3]) << 24U);
+    return Result<std::uint32_t>::Success(roundTime);
+}
+[[nodiscard]] inline ByteVector EncodeGuildAcademyStartDbGetRankingListEmptySuccess() {
+    return ByteVector{
+        0xB8, 0x18, 0x03,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00};
 }
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
