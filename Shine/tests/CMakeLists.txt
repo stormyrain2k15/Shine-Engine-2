@@ -100,6 +100,11 @@ target_link_libraries(TW2012CharacterServiceTests PRIVATE ShineCommon ShineProto
 target_include_directories(TW2012CharacterServiceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012CharacterServiceTests COMMAND TW2012CharacterServiceTests)
 
+add_executable(TW2012GameLogServiceTests TW2012/GameLogServiceTests.cpp)
+target_link_libraries(TW2012GameLogServiceTests PRIVATE ShineCommon ShineProtocol ShineTW2012GameLogCore)
+target_include_directories(TW2012GameLogServiceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012GameLogServiceTests COMMAND TW2012GameLogServiceTests)
+
 add_executable(TW2012CharacterRepositoryTests TW2012/CharacterRepositoryTests.cpp)
 target_link_libraries(TW2012CharacterRepositoryTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
 target_include_directories(TW2012CharacterRepositoryTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
