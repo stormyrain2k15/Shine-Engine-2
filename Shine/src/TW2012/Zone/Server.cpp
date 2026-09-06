@@ -8,6 +8,7 @@
 #include "Protocol/TW2012/ZonePackets.h"
 #include "Protocol/TW2012/ZoneS2SPackets.h"
 #include "TW2012/Zone/MapLoginParameterData.h"
+#include "TW2012/Zone/MidMapCatalog.h"
 #include "TW2012/Zone/PlayerSession.h"
 #include "TW2012/Zone/ShnFileChecksum.h"
 
@@ -18,6 +19,8 @@
 #include <random>
 #include <sstream>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace Shine::TW2012::Zone {
 namespace {
@@ -71,7 +74,24 @@ void Server::Run() {
         std::to_string(config_.worldId) + " zone=" + std::to_string(config_.zoneId));
     Log("SHN file check root=" + std::filesystem::absolute(config_.shnDataRoot).string() +
         " files=" + std::to_string(kCheckedShnFileCount));
-    Log("World parameter root=" + std::filesystem::absolute(ResolveWorldDataRoot(config_)).string());
+
+    const auto worldDataRoot = ResolveWorldDataRoot(config_);
+    Log("World parameter root=" + std::filesystem::absolute(worldDataRoot).string());
+
+    std::vector<Protocol::TW2012::MidMapInfo> midMaps;
+    auto midCatalog = LoadMidMapCatalog(worldDataRoot / "Field.txt", "Fiesta");
+    if (!midCatalog.ok()) {
+        Log("MID Field catalog unavailable: " + midCatalog.error() +
+            "; WMS bootstrap will answer only the proven empty set");
+    } else {
+        midMaps = std::move(midCatalog).value();
+        Log("MID Field catalog loaded maps=" + std::to_string(midMaps.size()) +
+            " nation=Fiesta source=" + (worldDataRoot / "Field.txt").string());
+    }
+
+    worldManagerBootstrap_ =
+        std::make_unique<WorldManagerBootstrapClient>(config_, std::move(midMaps));
+    worldManagerBootstrap_->Start();
 
     for (;;) {
         auto accepted = playerServer_.Accept();
