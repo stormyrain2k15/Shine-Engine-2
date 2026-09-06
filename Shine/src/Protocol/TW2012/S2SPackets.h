@@ -32,10 +32,13 @@ inline constexpr OpcodeDef kGuildAcademyStartDbAllRequest = Define(0x2601);
 inline constexpr OpcodeDef kGuildAcademyStartDbAllAck     = Define(0x2602);
 inline constexpr OpcodeDef kGuildAcademyStartDbGetRankingListRequest = Define(0x2603);
 inline constexpr OpcodeDef kGuildAcademyStartDbGetRankingListAck     = Define(0x2604);
+inline constexpr OpcodeDef kAuctionExpirationTimeRequest = Define(0x2E02);
+inline constexpr OpcodeDef kAuctionExpirationTimeAck     = Define(0x2E03);
 
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
 inline constexpr std::size_t kGuildTournamentDbGetAckPayloadSize = 204;
+inline constexpr std::size_t kAuctionExpirationRecordSize = 10;
 
 struct S2SConnectionRequest {
     std::uint8_t echoData{};
@@ -158,6 +161,18 @@ struct AvatarCreateDataSuccessInfo {
         0x00, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00};
 }
+[[nodiscard]] inline Result<std::uint16_t> DecodeAuctionExpirationTimeRequest(ByteView payload) {
+    if (payload.size() != 2) {
+        return Result<std::uint16_t>::Failure(
+            "NC_AUCTION_EXPIRATION_TIME_REQ payload must be exactly 2 bytes");
+    }
+    const auto expirationTime = static_cast<std::uint16_t>(payload[0]) |
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(payload[1]) << 8U);
+    return Result<std::uint16_t>::Success(expirationTime);
+}
+[[nodiscard]] inline ByteVector EncodeAuctionExpirationTimeEmptyAck() {
+    return ByteVector{0x00, 0x00};
+}
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
 [[nodiscard]] Result<AvatarListRequest> DecodeAvatarListRequest(ByteView payload);
@@ -174,7 +189,7 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] Result<ByteVector> EncodeAvatarCreateDataSuccess(
     std::uint16_t sessionHandle,
     const AvatarInformation& avatar);
-[[nodiscard]] Result<AvatarCreateDataSuccessInfo> ValidateAvatarCreateDataSuccess(ByteView payload);
+[[nodiscard]] Result<AvatarInfoResponseInfo> ValidateAvatarCreateDataSuccess(ByteView payload);
 [[nodiscard]] std::uint16_t CharacterCreateDatabaseError(std::int32_t result) noexcept;
 
 }
