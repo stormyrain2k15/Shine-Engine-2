@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-character.toml");
 
-        std::cerr << "[tw2012-char-build] Z4a1-character-state-sql-ordinal-fix\n" << std::flush;
+        std::cerr << "[tw2012-char-build] RWM-final-readiness-tail\n" << std::flush;
         auto loaded = Shine::TW2012::CharacterService::LoadConfig(configPath);
         if (!loaded.ok()) {
             std::cerr << "TW2012 Character Service configuration error: "
