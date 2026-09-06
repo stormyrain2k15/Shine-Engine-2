@@ -37,6 +37,7 @@ inline constexpr OpcodeDef kGuildAcademyStartDbGetRankingListRequest = Define(0x
 inline constexpr OpcodeDef kGuildAcademyStartDbGetRankingListAck     = Define(0x2604);
 inline constexpr OpcodeDef kAuctionExpirationTimeRequest = Define(0x2E02);
 inline constexpr OpcodeDef kAuctionExpirationTimeAck     = Define(0x2E03);
+inline constexpr OpcodeDef kMidInitCompleteCountCommand = Define(0x300C);
 
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
@@ -210,6 +211,13 @@ struct AvatarCreateDataSuccessInfo {
 }
 [[nodiscard]] inline ByteVector EncodeAuctionExpirationTimeEmptyAck() {
     return ByteVector{0x00, 0x00};
+}
+[[nodiscard]] inline Result<std::uint8_t> DecodeMidInitCompleteCountCommand(ByteView payload) {
+    if (payload.size() != 1) {
+        return Result<std::uint8_t>::Failure(
+            "NC_MID_INIT_COMPLETE_CNT_CMD payload must be exactly 1 byte");
+    }
+    return Result<std::uint8_t>::Success(payload[0]);
 }
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
