@@ -20,6 +20,8 @@ inline constexpr OpcodeDef kUserAvatarInfoAck     = Define(0x0313);
 inline constexpr OpcodeDef kAvatarCreateDataRequest    = Define(0x0502);
 inline constexpr OpcodeDef kAvatarCreateDataFailAck    = Define(0x0503);
 inline constexpr OpcodeDef kAvatarCreateDataSuccessAck = Define(0x0505);
+inline constexpr OpcodeDef kGuildDbAllRequest = Define(0x1D56);
+inline constexpr OpcodeDef kGuildDbAllAck     = Define(0x1D57);
 
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
@@ -67,6 +69,7 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] Result<S2SConnectionRequest> DecodeS2SConnectionRequest(ByteView payload, std::uint8_t expectedServerId);
 [[nodiscard]] ByteVector EncodeS2SConnectionReady();
 [[nodiscard]] ByteVector EncodeS2SConnectionAck(std::uint8_t echoData);
+[[nodiscard]] ByteVector EncodeGuildDbAllEmptySuccess();
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
 [[nodiscard]] Result<AvatarListRequest> DecodeAvatarListRequest(ByteView payload);
