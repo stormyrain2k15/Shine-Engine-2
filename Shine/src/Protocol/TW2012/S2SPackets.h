@@ -24,9 +24,12 @@ inline constexpr OpcodeDef kGuildDbAllRequest      = Define(0x1D56);
 inline constexpr OpcodeDef kGuildDbAllAck          = Define(0x1D57);
 inline constexpr OpcodeDef kGuildDbTokenAllRequest = Define(0x1DBC);
 inline constexpr OpcodeDef kGuildDbTokenAllAck     = Define(0x1DBD);
+inline constexpr OpcodeDef kGuildTournamentDbGetRequest = Define(0x1D85);
+inline constexpr OpcodeDef kGuildTournamentDbGetAck     = Define(0x1D86);
 
 inline constexpr std::size_t kAvatarInformationRecordSize = 125;
 inline constexpr std::size_t kMaximumAvatarCount = 5;
+inline constexpr std::size_t kGuildTournamentDbGetAckPayloadSize = 204;
 
 struct S2SConnectionRequest {
     std::uint8_t echoData{};
@@ -77,6 +80,8 @@ struct AvatarCreateDataSuccessInfo {
 [[nodiscard]] inline ByteVector EncodeGuildDbTokenAllEmptySuccess() {
     return ByteVector{0x41, 0x0C, 0x03, 0x00, 0x00};
 }
+[[nodiscard]] Result<std::uint32_t> DecodeGuildTournamentDbGetRequest(ByteView payload);
+[[nodiscard]] ByteVector EncodeGuildTournamentDbGetEmptySuccess();
 
 [[nodiscard]] ByteVector EncodeAvatarListRequest(const AvatarListRequest& request);
 [[nodiscard]] Result<AvatarListRequest> DecodeAvatarListRequest(ByteView payload);
