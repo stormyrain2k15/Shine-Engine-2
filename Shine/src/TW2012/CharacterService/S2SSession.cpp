@@ -92,6 +92,18 @@ Result<std::optional<Protocol::Frame>> S2SSession::OnFrame(const Protocol::Frame
         });
     }
 
+    if (remote_.has_value() && remote_->serverId == 5 &&
+        frame.opcode == kGuildAcademyStartDbGetRankingListRequest.wire) {
+        auto roundTime = DecodeGuildAcademyStartDbGetRankingListRequest(frame.payload);
+        if (!roundTime.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(roundTime.error());
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kGuildAcademyStartDbGetRankingListAck.wire,
+            EncodeGuildAcademyStartDbGetRankingListEmptySuccess(),
+        });
+    }
+
     return Result<std::optional<Protocol::Frame>>::Failure(
         "unexpected S2S opcode after authentication");
 }
