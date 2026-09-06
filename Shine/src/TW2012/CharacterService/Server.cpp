@@ -267,6 +267,28 @@ void Server::ServeConnection(
             }
 
             if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
+                frame.value().opcode == kGuildDbTokenAllRequest.wire) {
+                if (frame.value().payload.size() != 1 ||
+                    frame.value().payload[0] != config_.worldId) {
+                    log("NC_GUILD_DB_TOKEN_ALL_REQ 0x74BC rejected: expected one-byte local world id");
+                    connection->Close();
+                    return;
+                }
+
+                log("NC_GUILD_DB_TOKEN_ALL_REQ 0x74BC world=" +
+                    std::to_string(frame.value().payload[0]) +
+                    "; sending empty-success preload");
+                if (!sendFrame(Protocol::Frame{
+                        kGuildDbTokenAllAck.wire,
+                        EncodeGuildDbTokenAllEmptySuccess()},
+                        "NC_GUILD_DB_TOKEN_ALL_ACK 0x74BD")) {
+                    connection->Close();
+                    return;
+                }
+                continue;
+            }
+
+            if (session.authenticated() && remote.has_value() && remote->serverId == 5 &&
                 frame.value().opcode == kCharacterDataRequest.wire) {
                 auto request = DecodeCharacterDataRequest(frame.value().payload);
                 if (!request.ok()) {
