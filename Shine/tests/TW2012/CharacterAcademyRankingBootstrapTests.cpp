@@ -69,5 +69,13 @@ int main() {
         }
     }
 
+    const auto midInitCompleteCount = session.OnFrame(Frame{
+        0xC00C,
+        ByteVector{0x00}});
+    CHECK(midInitCompleteCount.ok());
+    if (midInitCompleteCount.ok()) {
+        CHECK(!midInitCompleteCount.value().has_value());
+    }
+
     return FinishTests("TW2012CharacterAcademyRankingBootstrapTests");
 }
