@@ -73,6 +73,40 @@ int main() {
         CHECK(tournamentEmptyFrame.value()[4] == 0x0D);
     }
 
+    CHECK(kGuildTournamentEnterListDbGetRequest.wire == 0x74F6);
+    CHECK(kGuildTournamentEnterListDbGetAck.wire == 0x74F7);
+    const auto enterListRequest = DecodeGuildTournamentEnterListDbGetRequest(ByteVector({0, 0, 0, 0}));
+    CHECK(enterListRequest.ok());
+    if (enterListRequest.ok()) CHECK(enterListRequest.value() == 0);
+    CHECK(!DecodeGuildTournamentEnterListDbGetRequest(ByteVector({0, 0, 0})).ok());
+    CHECK(EncodeGuildTournamentEnterListDbGetEmptySuccess() == ByteVector({
+        0x50, 0x0D, 0x03, 0x00, 0x00}));
+    const auto enterListEmptyFrame = EncodeFrame(Frame{
+        kGuildTournamentEnterListDbGetAck.wire,
+        EncodeGuildTournamentEnterListDbGetEmptySuccess()});
+    CHECK(enterListEmptyFrame.ok());
+    if (enterListEmptyFrame.ok()) {
+        CHECK(enterListEmptyFrame.value() == ByteVector({
+            0x07, 0xF7, 0x74, 0x50, 0x0D, 0x03, 0x00, 0x00}));
+    }
+
+    CHECK(kGuildAcademyStartDbAllRequest.wire == 0x9801);
+    CHECK(kGuildAcademyStartDbAllAck.wire == 0x9802);
+    const auto academyRequest = DecodeGuildAcademyStartDbAllRequest(ByteVector({0x00}));
+    CHECK(academyRequest.ok());
+    if (academyRequest.ok()) CHECK(academyRequest.value() == 0);
+    CHECK(!DecodeGuildAcademyStartDbAllRequest(ByteVector({})).ok());
+    CHECK(EncodeGuildAcademyStartDbAllEmptySuccess() == ByteVector({
+        0x91, 0x17, 0x00, 0x00, 0x00}));
+    const auto academyEmptyFrame = EncodeFrame(Frame{
+        kGuildAcademyStartDbAllAck.wire,
+        EncodeGuildAcademyStartDbAllEmptySuccess()});
+    CHECK(academyEmptyFrame.ok());
+    if (academyEmptyFrame.ok()) {
+        CHECK(academyEmptyFrame.value() == ByteVector({
+            0x07, 0x02, 0x98, 0x91, 0x17, 0x00, 0x00, 0x00}));
+    }
+
     const S2SConnectionRequest request{
         .echoData = 0,
         .serverToId = 2,
