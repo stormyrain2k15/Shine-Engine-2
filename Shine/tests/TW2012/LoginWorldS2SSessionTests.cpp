@@ -1,7 +1,24 @@
 #include "TestSupport.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/S2SPackets.h"
+#include "TW2012/Login/WorldDirectory.h"
 #include "TW2012/Login/WorldManagerS2SSession.h"
+
+namespace {
+template <typename Directory>
+bool ApplyUserCountIfSupported(
+    Directory& directory,
+    std::uint8_t worldId,
+    std::uint16_t currentUsers,
+    std::uint16_t maxUsers) {
+    if constexpr (requires {
+        directory.ApplyUserCount(worldId, currentUsers, maxUsers);
+    }) {
+        return directory.ApplyUserCount(worldId, currentUsers, maxUsers);
+    }
+    return false;
+}
+}
 
 int main() {
     using namespace Shine;
@@ -73,6 +90,36 @@ int main() {
     const auto heartbeatAck = session.OnFrame(Frame{kS2SHeartbeatAck.wire, {}});
     CHECK(heartbeatAck.ok());
     if (heartbeatAck.ok()) CHECK(!heartbeatAck.value().has_value());
+
+    const auto userCount = session.OnFrame(Frame{
+        0x0808,
+        ByteVector{0x00, 0x00, 0xD0, 0x07}});
+    CHECK(userCount.ok());
+    if (userCount.ok()) CHECK(!userCount.value().has_value());
+
+    const auto malformedUserCount = session.OnFrame(Frame{
+        0x0808,
+        ByteVector{0x00, 0x00, 0xD0}});
+    CHECK(!malformedUserCount.ok());
+
+    WorldDirectory retailWorlds({WorldEntry{0, "Sweet Alliance", WorldStatus::Empty}});
+    auto retailOffline = retailWorlds.snapshot();
+    CHECK(retailOffline.size() == 1);
+    if (!retailOffline.empty()) {
+        CHECK(retailOffline[0].status == WorldStatus::Offline);
+    }
+    CHECK(ApplyUserCountIfSupported(retailWorlds, 0, 0, 0));
+    auto noCapacity = retailWorlds.snapshot();
+    CHECK(noCapacity.size() == 1);
+    if (!noCapacity.empty()) {
+        CHECK(noCapacity[0].status == WorldStatus::Offline);
+    }
+    CHECK(ApplyUserCountIfSupported(retailWorlds, 0, 0, 2000));
+    auto retailLive = retailWorlds.snapshot();
+    CHECK(retailLive.size() == 1);
+    if (!retailLive.empty()) {
+        CHECK(retailLive[0].status == WorldStatus::Low);
+    }
 
     const auto unknown = session.OnFrame(Frame{0x1234, ByteVector{0xAA, 0xBB}});
     CHECK(unknown.ok());
