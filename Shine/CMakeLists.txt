@@ -70,6 +70,14 @@ target_link_libraries(ShineTW2012CharacterCore PUBLIC ShineCommon ShineProtocol)
 target_include_directories(ShineTW2012CharacterCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(ShineTW2012CharacterCore PUBLIC cxx_std_20)
 
+add_library(ShineTW2012GameLogCore STATIC
+    src/TW2012/GameLogService/Config.cpp
+    src/TW2012/GameLogService/S2SSession.cpp
+)
+target_link_libraries(ShineTW2012GameLogCore PUBLIC ShineCommon ShineProtocol)
+target_include_directories(ShineTW2012GameLogCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_features(ShineTW2012GameLogCore PUBLIC cxx_std_20)
+
 add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/Config.cpp
     src/TW2012/Zone/MapLoginParameterData.cpp
@@ -187,6 +195,18 @@ if(WIN32)
         ShineNet
     )
     target_compile_features(ShineTw2012CharacterService PRIVATE cxx_std_20)
+
+    add_executable(ShineTw2012GameLog
+        src/TW2012/GameLogService/Server.cpp
+        src/TW2012/GameLogService/main.cpp
+    )
+    target_link_libraries(ShineTw2012GameLog PRIVATE
+        ShineCommon
+        ShineProtocol
+        ShineTW2012GameLogCore
+        ShineNet
+    )
+    target_compile_features(ShineTw2012GameLog PRIVATE cxx_std_20)
 
     add_executable(ShineTw2012Zone
         src/TW2012/Zone/WorldManagerClient.cpp
