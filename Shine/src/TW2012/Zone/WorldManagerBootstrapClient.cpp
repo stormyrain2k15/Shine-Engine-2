@@ -26,6 +26,11 @@ void LogMid(const std::string& message) {
     std::cerr << "[tw2012-zone] WMS-MID " << message << '\n' << std::flush;
 }
 
+std::string ChannelTag(std::size_t channelIndex) {
+    return "channel=" + std::to_string(channelIndex + 1) + '/' +
+        std::to_string(kRetailWorldManagerSessionCount) + ' ';
+}
+
 std::string Hex(ByteView bytes) {
     if (bytes.empty()) return "<empty>";
     std::ostringstream out;
@@ -84,9 +89,11 @@ Result<bool> SendFrame(Net::TcpConnection& connection, const Protocol::Frame& fr
 
 Result<bool> RunConnected(
     const Config& config,
-    const std::vector<Protocol::TW2012::MidMapInfo>& localMidMaps) {
+    const std::vector<Protocol::TW2012::MidMapInfo>& localMidMaps,
+    std::size_t channelIndex) {
     using namespace Protocol::TW2012;
 
+    const auto tag = ChannelTag(channelIndex);
     auto connected = Net::ConnectTcp(config.worldManagerHost, config.worldManagerPort);
     if (!connected.ok()) {
         return Result<bool>::Failure("connect failed: " + connected.error());
@@ -95,12 +102,12 @@ Result<bool> RunConnected(
     ByteVector pending;
     MidBootstrapSession session(config.worldId, config.zoneId, localMidMaps);
 
-    LogMid("connected to " + config.worldManagerHost + ':' +
+    LogMid(tag + "connected to " + config.worldManagerHost + ':' +
         std::to_string(config.worldManagerPort));
 
     auto ready = ReceiveFrame(*connection, pending);
     if (!ready.ok()) return Result<bool>::Failure(ready.error());
-    LogMid("RX opcode=0x" + [&] {
+    LogMid(tag + "RX opcode=0x" + [&] {
         std::ostringstream out;
         out << std::uppercase << std::hex << std::setw(4) << std::setfill('0')
             << static_cast<unsigned>(ready.value().opcode);
@@ -111,7 +118,7 @@ Result<bool> RunConnected(
     if (!request.ok()) return Result<bool>::Failure(request.error());
     auto sent = SendFrame(*connection, request.value());
     if (!sent.ok()) return sent;
-    LogMid("TX 0x0802 Zone(6)->WM(5) world=" + std::to_string(config.worldId) +
+    LogMid(tag + "TX 0x0802 Zone(6)->WM(5) world=" + std::to_string(config.worldId) +
         " zone=" + std::to_string(config.zoneId) + " key=11");
 
     for (;;) {
@@ -121,7 +128,7 @@ Result<bool> RunConnected(
         std::ostringstream opcode;
         opcode << std::uppercase << std::hex << std::setw(4) << std::setfill('0')
                << static_cast<unsigned>(frame.value().opcode);
-        LogMid("RX opcode=0x" + opcode.str() +
+        LogMid(tag + "RX opcode=0x" + opcode.str() +
             " payload=" + Hex(frame.value().payload));
 
         if (frame.value().opcode == kMidGetMapInfoRequest.wire) {
@@ -132,7 +139,7 @@ Result<bool> RunConnected(
                     if (i != 0) names << ',';
                     names << MidName3Text(decoded.value().mapNames[i]);
                 }
-                LogMid("NC_MID_GET_MAP_INFO_REQ maps=" +
+                LogMid(tag + "NC_MID_GET_MAP_INFO_REQ maps=" +
                     std::to_string(decoded.value().mapNames.size()) +
                     " names=[" + names.str() + ']');
             }
@@ -142,7 +149,7 @@ Result<bool> RunConnected(
         auto response = session.OnFrame(frame.value());
         if (!response.ok()) return Result<bool>::Failure(response.error());
         if (!wasAuthenticated && session.authenticated()) {
-            LogMid("authenticated; proactive MoePromise Instance Dungeon bootstrap active");
+            LogMid(tag + "authenticated; retail Zone WMS channel active");
         }
 
         if (!response.value().has_value()) continue;
@@ -152,10 +159,10 @@ Result<bool> RunConnected(
         if (response.value()->opcode == kMidGetMapInfoAck.wire) {
             auto decoded = DecodeMidGetMapInfoAck(response.value()->payload);
             const auto count = decoded.ok() ? decoded.value().size() : 0;
-            LogMid("TX 0xC002 NC_MID_GET_MAP_INFO_ACK maps=" + std::to_string(count) +
+            LogMid(tag + "TX 0xC002 NC_MID_GET_MAP_INFO_ACK maps=" + std::to_string(count) +
                 " payload=" + Hex(response.value()->payload));
         } else if (response.value()->opcode == kS2SHeartbeatAck.wire) {
-            LogMid("TX 0x0805 HEARTBEAT_ACK");
+            LogMid(tag + "TX 0x0805 HEARTBEAT_ACK");
         }
     }
 }
@@ -173,26 +180,31 @@ void WorldManagerBootstrapClient::Start() {
 
     const auto config = config_;
     const auto localMidMaps = localMidMaps_;
-    LogMid("startup connector armed for " + config.worldManagerHost + ':' +
+    LogMid("startup fanout armed for " + config.worldManagerHost + ':' +
         std::to_string(config.worldManagerPort) +
-        " local MID maps=" + std::to_string(localMidMaps.size()));
+        " sessions=" + std::to_string(kRetailWorldManagerSessionCount) +
+        " MID maps=" + std::to_string(localMidMaps.size()));
 
-    std::thread([config, localMidMaps] {
-        std::size_t retryCount = 0;
-        for (;;) {
-            auto result = RunConnected(config, localMidMaps);
-            ++retryCount;
-            if (!result.ok()) {
-                if (retryCount == 1 || retryCount % 10 == 0) {
-                    LogMid("session ended: " + result.error() +
-                        "; reconnecting (attempt " + std::to_string(retryCount) + ')');
+    for (std::size_t channelIndex = 0;
+         channelIndex < kRetailWorldManagerSessionCount;
+         ++channelIndex) {
+        std::thread([config, localMidMaps, channelIndex] {
+            std::size_t retryCount = 0;
+            for (;;) {
+                auto result = RunConnected(config, localMidMaps, channelIndex);
+                ++retryCount;
+                if (!result.ok()) {
+                    if (retryCount == 1 || retryCount % 10 == 0) {
+                        LogMid(ChannelTag(channelIndex) + "session ended: " + result.error() +
+                            "; reconnecting (attempt " + std::to_string(retryCount) + ')');
+                    }
+                } else {
+                    retryCount = 0;
                 }
-            } else {
-                retryCount = 0;
+                std::this_thread::sleep_for(std::chrono::seconds(1));
             }
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-        }
-    }).detach();
+        }).detach();
+    }
 }
 
 }
