@@ -81,6 +81,18 @@ Result<std::optional<Protocol::Frame>> S2SSession::OnFrame(const Protocol::Frame
     }
 
     if (remote_.has_value() && remote_->serverId == 5 &&
+        frame.opcode == kGuildTournamentDbSetMatchTimeRequest.wire) {
+        auto request = DecodeGuildTournamentDbSetMatchTimeRequest(frame.payload);
+        if (!request.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(request.error());
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kGuildTournamentDbSetMatchTimeAck.wire,
+            EncodeGuildTournamentDbSetMatchTimeSuccess(request.value()),
+        });
+    }
+
+    if (remote_.has_value() && remote_->serverId == 5 &&
         frame.opcode == kGuildAcademyStartDbAllRequest.wire) {
         auto opaque = DecodeGuildAcademyStartDbAllRequest(frame.payload);
         if (!opaque.ok()) {
