@@ -3,6 +3,7 @@
 #include "Protocol/TW2012/S2SPackets.h"
 #include "TW2012/Zone/MidBootstrapSession.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <vector>
