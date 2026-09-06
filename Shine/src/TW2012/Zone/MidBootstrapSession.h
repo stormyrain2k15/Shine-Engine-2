@@ -4,11 +4,17 @@
 #include "Protocol/Frame.h"
 #include "Protocol/TW2012/MidPackets.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
 namespace Shine::TW2012::Zone {
+
+// The TW2012 Zone service opens four parallel S2S sessions to WorldManager
+// during startup. Healthy retail WM logs show all four carrying the same
+// world/zone identity before the Zone enters normal service operation.
+inline constexpr std::size_t kRetailWorldManagerSessionCount = 4;
 
 class MidBootstrapSession {
 public:
