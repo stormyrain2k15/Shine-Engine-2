@@ -58,6 +58,9 @@ inline constexpr OpcodeDef kAvatarCreateRequest     = Define(0x0501);
 inline constexpr OpcodeDef kAvatarCreateFailAck     = Define(0x0504);
 inline constexpr OpcodeDef kAvatarCreateSuccessAck  = Define(0x0506);
 inline constexpr OpcodeDef kMapLoginRequest         = Define(0x0601);
+inline constexpr OpcodeDef kMapLoginAck             = Define(0x0602);
+inline constexpr OpcodeDef kMapLoginComplete        = Define(0x0603);
+inline constexpr OpcodeDef kMapLoginFailAck         = Define(0x0604);
 // The compiled TW2012 Login build uses the legacy 0x0301 request / 0x0303
 // allowed-ACK pair. Do not replace this with the later generic USER 0x0367 ACK.
 inline constexpr OpcodeDef kVersionAllowedAck       = Define(0x0303);
