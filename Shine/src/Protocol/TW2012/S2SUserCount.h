@@ -21,11 +21,16 @@ struct S2SUserCount {
             "NC_MISC_USER_COUNT_CMD payload must be exactly 4 bytes");
     }
 
+    const auto currentUsers = static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(payload[0]) |
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(payload[1]) << 8U));
+    const auto maxUsers = static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(payload[2]) |
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(payload[3]) << 8U));
+
     return Result<S2SUserCount>::Success(S2SUserCount{
-        .currentUsers = static_cast<std::uint16_t>(payload[0]) |
-            static_cast<std::uint16_t>(static_cast<std::uint16_t>(payload[1]) << 8U),
-        .maxUsers = static_cast<std::uint16_t>(payload[2]) |
-            static_cast<std::uint16_t>(static_cast<std::uint16_t>(payload[3]) << 8U),
+        .currentUsers = currentUsers,
+        .maxUsers = maxUsers,
     });
 }
 
