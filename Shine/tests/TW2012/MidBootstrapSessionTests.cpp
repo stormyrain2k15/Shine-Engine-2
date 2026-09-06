@@ -11,6 +11,7 @@
 using namespace Shine;
 using namespace Shine::Protocol;
 using namespace Shine::Protocol::TW2012;
+using Shine::TW2012::Zone::kRetailWorldManagerSessionCount;
 using Shine::TW2012::Zone::MidBootstrapSession;
 
 namespace {
@@ -22,6 +23,10 @@ MidName3 Name(const char* text) {
 }
 
 int main() {
+    // Healthy TW2012 Zone services establish four parallel WorldManager S2S
+    // sessions with the same Zone identity before normal service operation.
+    CHECK(kRetailWorldManagerSessionCount == 4);
+
     const auto hbat2 = Name("MI_HBat2");
     const auto tower1 = Name("MI_Tower01");
 
