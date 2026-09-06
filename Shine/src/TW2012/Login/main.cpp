@@ -14,6 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-login.toml");
 
+        std::cerr << "[tw2012-login-build] RWM-native-S2S-9015\n" << std::flush;
         auto loaded = Shine::TW2012::Login::LoadConfig(configPath);
         if (!loaded.ok()) {
             std::cerr << "TW2012 Login configuration error: " << loaded.error() << '\n';
@@ -37,9 +38,12 @@ int main(int argc, char** argv) {
         Shine::TW2012::Login::Server server(config, accounts);
 
         std::cout << "Shine TW2012 Login\n"
-                  << "  bind: " << config.bindAddress << ':' << config.port << '\n'
+                  << "  client bind: " << config.bindAddress << ':' << config.port << '\n'
+                  << "  native WM S2S: " << config.worldBindAddress << ':' << config.worldPort << '\n'
+                  << "  reconstructed WM control: " << config.controlBindAddress << ':' << config.controlPort << '\n'
                   << "  worlds: " << config.worlds.size() << '\n'
-                  << "  login procedure: " << config.loginProcedure << '\n';
+                  << "  login procedure: " << config.loginProcedure << '\n'
+                  << std::flush;
         server.Run();
         return 0;
     } catch (const std::exception& ex) {
