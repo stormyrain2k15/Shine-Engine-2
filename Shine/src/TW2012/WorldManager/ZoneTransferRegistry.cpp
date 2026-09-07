@@ -51,8 +51,13 @@ std::optional<ZoneTransferRegistration> ZoneTransferRegistry::Register(
     registration.characterId = characterId;
     registration.worldManagerHandle = worldManagerHandle;
     registration.playerHandle = playerHandle;
-    registration.userRegistrationNumber = NextRegistrationNumber();
-    registration.characterRegistrationNumber = NextRegistrationNumber();
+
+    // Successful TW2012 retail handoff returned userReg=accountId and
+    // charReg=charNo (Aqua: account 6, charNo 25 => 6 / 25). These values
+    // are identities already owned by WM/Character, not Zone-local counters.
+    registration.userRegistrationNumber = registration.accountId;
+    registration.characterRegistrationNumber =
+        static_cast<std::uint32_t>(registration.charNo);
 
     active_[registration.characterRegistrationNumber] = registration;
     prepared_.erase(prepared);
