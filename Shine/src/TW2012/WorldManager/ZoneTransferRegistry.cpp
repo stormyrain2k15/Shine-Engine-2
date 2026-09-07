@@ -14,27 +14,28 @@ bool HasCharacterId(const std::array<Byte, 16>& characterId) {
 bool ZoneTransferRegistry::Prepare(
     std::uint32_t accountId,
     std::int32_t charNo,
-    const std::array<Byte, 16>& characterId) {
-    if (accountId == 0 || charNo <= 0 || !HasCharacterId(characterId)) return false;
+    const std::array<Byte, 16>& characterId,
+    std::uint16_t worldManagerHandle) {
+    if (accountId == 0 || charNo <= 0 || !HasCharacterId(characterId) || worldManagerHandle == 0) {
+        return false;
+    }
 
     std::scoped_lock lock(mutex_);
     auto [it, inserted] = prepared_.emplace(
         characterId,
-        PreparedTransfer{.accountId = accountId, .charNo = charNo});
+        PreparedTransfer{
+            .accountId = accountId,
+            .charNo = charNo,
+            .worldManagerHandle = worldManagerHandle,
+        });
     if (!inserted) {
-        it->second = PreparedTransfer{.accountId = accountId, .charNo = charNo};
+        it->second = PreparedTransfer{
+            .accountId = accountId,
+            .charNo = charNo,
+            .worldManagerHandle = worldManagerHandle,
+        };
     }
     return true;
-}
-
-std::uint32_t ZoneTransferRegistry::NextRegistrationNumber() {
-    for (;;) {
-        const auto value = nextRegistrationNumber_++;
-        if (nextRegistrationNumber_ == 0 || nextRegistrationNumber_ == 0xFFFFFFFFu) {
-            nextRegistrationNumber_ = 1;
-        }
-        if (value != 0 && value != 0xFFFFFFFFu && !active_.contains(value)) return value;
-    }
 }
 
 std::optional<ZoneTransferRegistration> ZoneTransferRegistry::Register(
@@ -44,6 +45,9 @@ std::optional<ZoneTransferRegistration> ZoneTransferRegistry::Register(
     std::scoped_lock lock(mutex_);
     const auto prepared = prepared_.find(characterId);
     if (prepared == prepared_.end()) return std::nullopt;
+    if (worldManagerHandle == 0 || prepared->second.worldManagerHandle != worldManagerHandle) {
+        return std::nullopt;
+    }
 
     ZoneTransferRegistration registration;
     registration.accountId = prepared->second.accountId;
