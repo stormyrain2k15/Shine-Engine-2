@@ -4,7 +4,6 @@
 #include "Net/TcpServer.h"
 #include "TW2012/Zone/Config.h"
 #include "TW2012/Zone/WorldManagerBootstrapClient.h"
-#include "TW2012/Zone/WorldManagerClient.h"
 
 #include <atomic>
 #include <cstdint>
@@ -27,7 +26,6 @@ private:
     void Log(const std::string& message);
 
     Config config_;
-    WorldManagerClient worldManager_;
     std::unique_ptr<WorldManagerBootstrapClient> worldManagerBootstrap_;
     Net::TcpServer playerServer_;
     std::atomic<std::uint32_t> nextPlayerHandle_{1};
