@@ -63,7 +63,6 @@ std::uint16_t Server::NextPlayerHandle() {
 
 Server::Server(const Config& config)
     : config_(config),
-      worldManager_(config_),
       playerServer_(config_.playerBindAddress, config_.playerPort) {}
 
 void Server::Run() {
@@ -211,8 +210,10 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
 
             Log("WMS 0x104B NC_CHAR_REGISTNUMBER_REQ player=" +
                 std::to_string(playerHandle) +
-                " route_reg=4294967295 charid=" + request.value().characterIdText);
-            auto transfer = worldManager_.BeginCharacterTransfer(playerHandle, login);
+                " route_reg=4294967295 charid=" + request.value().characterIdText +
+                " via persistent retail WMS fanout");
+            auto transfer =
+                worldManagerBootstrap_->BeginCharacterTransfer(playerHandle, login);
             if (!transfer.ok()) {
                 Log("WMS character transfer failed: " + transfer.error() +
                     "; MAP_LOGIN_ACK not emitted");
