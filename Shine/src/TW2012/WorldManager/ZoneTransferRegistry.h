@@ -25,7 +25,8 @@ public:
     bool Prepare(
         std::uint32_t accountId,
         std::int32_t charNo,
-        const std::array<Byte, 16>& characterId);
+        const std::array<Byte, 16>& characterId,
+        std::uint16_t worldManagerHandle);
 
     [[nodiscard]] std::optional<ZoneTransferRegistration> Register(
         const std::array<Byte, 16>& characterId,
@@ -41,14 +42,12 @@ private:
     struct PreparedTransfer {
         std::uint32_t accountId{};
         std::int32_t charNo{};
+        std::uint16_t worldManagerHandle{};
     };
-
-    [[nodiscard]] std::uint32_t NextRegistrationNumber();
 
     mutable std::mutex mutex_;
     std::map<std::array<Byte, 16>, PreparedTransfer> prepared_;
     std::map<std::uint32_t, ZoneTransferRegistration> active_;
-    std::uint32_t nextRegistrationNumber_{1};
 };
 
 }
