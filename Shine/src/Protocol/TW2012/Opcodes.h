@@ -61,6 +61,8 @@ inline constexpr OpcodeDef kMapLoginRequest         = Define(0x0601);
 inline constexpr OpcodeDef kMapLoginAck             = Define(0x0602);
 inline constexpr OpcodeDef kMapLoginComplete        = Define(0x0603);
 inline constexpr OpcodeDef kMapLoginFailAck         = Define(0x0604);
+inline constexpr OpcodeDef kBriefInfoRegenMob       = Define(0x0708);
+inline constexpr OpcodeDef kBriefInfoMob            = Define(0x0709);
 
 // Retail TW2012 WorldManager client-side character-option handoff traffic.
 // The client requests these after 0x1003 while its WM socket remains alive.
