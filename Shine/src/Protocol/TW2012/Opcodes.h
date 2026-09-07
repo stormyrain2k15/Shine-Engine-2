@@ -61,9 +61,22 @@ inline constexpr OpcodeDef kMapLoginRequest         = Define(0x0601);
 inline constexpr OpcodeDef kMapLoginAck             = Define(0x0602);
 inline constexpr OpcodeDef kMapLoginComplete        = Define(0x0603);
 inline constexpr OpcodeDef kMapLoginFailAck         = Define(0x0604);
+
+// Retail TW2012 WorldManager client-side character-option handoff traffic.
+// The client requests these after 0x1003 while its WM socket remains alive.
+inline constexpr OpcodeDef kCharacterOptionShortcutSizeRequest   = Define(0x1C04);
+inline constexpr OpcodeDef kCharacterOptionShortcutSizeAck       = Define(0x1C05);
+inline constexpr OpcodeDef kCharacterOptionWindowPositionRequest = Define(0x1C0C);
+inline constexpr OpcodeDef kCharacterOptionWindowPositionAck     = Define(0x1C0D);
 inline constexpr OpcodeDef kCharacterOptionImproveGetShortcutData = Define(0x1C32);
 inline constexpr OpcodeDef kCharacterOptionImproveGetKeymap       = Define(0x1C33);
 inline constexpr OpcodeDef kCharacterOptionImproveGetGameOption   = Define(0x1C34);
+
+// 0x7C06/0x7C07 are retail-confirmed post-handoff request/response opcodes;
+// their higher-level semantic name is not yet proven.
+inline constexpr OpcodeDef kPostHandoffAuxRequest = Define(0x1F06);
+inline constexpr OpcodeDef kPostHandoffAuxAck     = Define(0x1F07);
+
 // The compiled TW2012 Login build uses the legacy 0x0301 request / 0x0303
 // allowed-ACK pair. Do not replace this with the later generic USER 0x0367 ACK.
 inline constexpr OpcodeDef kVersionAllowedAck       = Define(0x0303);
