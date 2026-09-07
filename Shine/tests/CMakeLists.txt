@@ -115,6 +115,11 @@ target_link_libraries(TW2012CharacterLoginBridgeTests PRIVATE ShineCommon ShineP
 target_include_directories(TW2012CharacterLoginBridgeTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012CharacterLoginBridgeTests COMMAND TW2012CharacterLoginBridgeTests)
 
+add_executable(TW2012ZoneTransferRegistryTests TW2012/ZoneTransferRegistryTests.cpp)
+target_link_libraries(TW2012ZoneTransferRegistryTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
+target_include_directories(TW2012ZoneTransferRegistryTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME TW2012ZoneTransferRegistryTests COMMAND TW2012ZoneTransferRegistryTests)
+
 add_executable(TW2012CharacterServiceTests TW2012/CharacterServiceTests.cpp)
 target_link_libraries(TW2012CharacterServiceTests PRIVATE ShineCommon ShineProtocol ShineTW2012CharacterCore)
 target_include_directories(TW2012CharacterServiceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
