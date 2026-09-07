@@ -83,7 +83,7 @@ int main() {
     CHECK(retailSplit.ok());
     if (retailSplit.ok()) {
         CHECK(retailSplit.value().route.playerHandle == 0x1234);
-        CHECK(retailSplit.value().registrationNumber == 0x89ABCDEFu);
+        CHECK(retailSplit.value().route.registrationNumber == 0x89ABCDEFu);
         CHECK(retailSplit.value().body == keyBytes);
         CHECK(retailSplit.value().trailingBytes == ByteVector({0x20, 0x1A}));
     }
