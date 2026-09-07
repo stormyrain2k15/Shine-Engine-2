@@ -1,6 +1,7 @@
 #include "TW2012/Zone/MidBootstrapSession.h"
 
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/ZonePackets.h"
 
 #include <utility>
 
@@ -50,7 +51,8 @@ Result<std::optional<Protocol::Frame>> MidBootstrapSession::OnFrame(const Protoc
                 "TW2012 MID WMS expected 0x0803 ACK");
         }
         authenticated_ = true;
-        return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
+        return Result<std::optional<Protocol::Frame>>::Success(
+            BuildRetailZoneMapRegistrationFrame());
     }
 
     if (frame.opcode == kS2SHeartbeatRequest.wire) {
