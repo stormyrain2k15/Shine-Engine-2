@@ -2,6 +2,7 @@
 
 #include "Net/TcpConnection.h"
 #include "Net/TcpServer.h"
+#include "TW2012/Data/WorldSpawnCatalog.h"
 #include "TW2012/Zone/Config.h"
 #include "TW2012/Zone/WorldManagerBootstrapClient.h"
 
@@ -27,6 +28,7 @@ private:
 
     Config config_;
     std::unique_ptr<WorldManagerBootstrapClient> worldManagerBootstrap_;
+    std::unique_ptr<Data::WorldSpawnCatalog> worldSpawns_;
     Net::TcpServer playerServer_;
     std::atomic<std::uint32_t> nextPlayerHandle_{1};
     std::mutex logMutex_;
