@@ -621,6 +621,31 @@ void Server::ServePlayer(
                 continue;
             }
 
+            if (authenticatedAccountId) {
+                auto postHandoff = BuildRetailPostHandoffResponse(frame.opcode, frame.payload);
+                if (!postHandoff.ok()) {
+                    Log("POST_HANDOFF request rejected: " + postHandoff.error());
+                    continue;
+                }
+                if (postHandoff.value()) {
+                    const auto responseOpcode = postHandoff.value()->opcode;
+                    const auto responsePayloadBytes = postHandoff.value()->payload.size();
+                    if (!sendFrame(std::move(*postHandoff.value()))) {
+                        connection->Close();
+                        break;
+                    }
+                    std::ostringstream optionText;
+                    optionText << "POST_HANDOFF reply TX request=0x"
+                               << std::hex << std::uppercase << std::setw(4)
+                               << std::setfill('0') << static_cast<unsigned>(frame.opcode)
+                               << " response=0x" << std::setw(4)
+                               << static_cast<unsigned>(responseOpcode)
+                               << " payload=" << std::dec << responsePayloadBytes;
+                    Log(optionText.str());
+                    continue;
+                }
+            }
+
             if (frame.opcode != kAvatarCreateRequest.wire) continue;
 
             if (!authenticatedAccountId) {
