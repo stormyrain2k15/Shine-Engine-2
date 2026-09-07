@@ -10,9 +10,9 @@
 
 namespace Shine::Protocol::TW2012 {
 
-inline constexpr std::size_t kBriefInfoFlagBytes = 77U;
+inline constexpr std::size_t kBriefInfoFlagBytes = 76U;
 inline constexpr std::size_t kBriefInfoAnimationBytes = 32U;
-inline constexpr std::size_t kBriefInfoRegenMobSize = 124U;
+inline constexpr std::size_t kBriefInfoRegenMobSize = 123U;
 
 struct BriefInfoRegenMob {
     std::uint16_t handle{};
