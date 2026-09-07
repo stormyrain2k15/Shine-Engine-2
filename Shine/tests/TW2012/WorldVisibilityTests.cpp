@@ -34,30 +34,32 @@ int main() {
         });
     }
 
-    auto visibility = BuildInitialWorldVisibilityFrames(spawns, 0x0100U, 32U);
+    // Exact CN2012 Zone bixm_Exchange flushes at 0x1E (30) records.
+    auto visibility = BuildInitialWorldVisibilityFrames(spawns, 0x0100U);
     CHECK(visibility.ok());
     if (visibility.ok()) {
         CHECK(visibility.value().entityCount == 33U);
         CHECK(visibility.value().frames.size() == 2U);
         CHECK(visibility.value().frames[0].opcode == kBriefInfoMob.wire);
         CHECK(visibility.value().frames[1].opcode == kBriefInfoMob.wire);
-        CHECK(visibility.value().frames[0].payload[0] == 32U);
-        CHECK(visibility.value().frames[1].payload[0] == 1U);
-        CHECK(visibility.value().frames[0].payload.size() == 1U + 32U * kBriefInfoRegenMobSize);
-        CHECK(visibility.value().frames[1].payload.size() == 1U + kBriefInfoRegenMobSize);
+        CHECK(visibility.value().frames[0].payload[0] == 30U);
+        CHECK(visibility.value().frames[1].payload[0] == 3U);
+        CHECK(visibility.value().frames[0].payload.size() == 1U + 30U * kBriefInfoRegenMobSize);
+        CHECK(visibility.value().frames[1].payload.size() == 1U + 3U * kBriefInfoRegenMobSize);
 
         // Player handle 0x0100 must be skipped. First world object is 0x0101.
         CHECK(ReadU16(visibility.value().frames[0].payload, 1U) == 0x0101U);
         CHECK(ReadU16(visibility.value().frames[0].payload, 1U + kBriefInfoRegenMobSize) == 0x0102U);
 
-        // Initial presentation deliberately leaves unproven mode/state/direction fields zero.
+        // Exact CN2012 initial mob regeneration uses mode=0 and flagstate=0.
         const auto& payload = visibility.value().frames[0].payload;
         CHECK(payload[1U + 2U] == 0U);   // mode
-        CHECK(payload[1U + 13U] == 0U);  // direction
+        CHECK(payload[1U + 13U] == 0U);  // direction probe remains neutral
         CHECK(payload[1U + 14U] == 0U);  // flagstate
     }
 
     CHECK(!BuildInitialWorldVisibilityFrames(spawns, 1U, 0U).ok());
+    CHECK(!BuildInitialWorldVisibilityFrames(spawns, 1U, 31U).ok());
 
     return FinishTests("TW2012WorldVisibilityTests");
 }
