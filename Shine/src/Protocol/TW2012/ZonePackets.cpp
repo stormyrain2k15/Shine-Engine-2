@@ -3,6 +3,7 @@
 #include "Protocol/TW2012/XorCipher.h"
 
 #include <algorithm>
+#include <array>
 #include <string_view>
 
 namespace Shine::Protocol::TW2012 {
@@ -102,6 +103,59 @@ ByteVector EncodeMapLoginAck(const MapLoginAck& ack) {
     AppendU32(payload, ack.x);
     AppendU32(payload, ack.y);
     return payload;
+}
+
+Frame BuildRetailZoneMapRegistrationFrame() {
+    // tw2012(5).pcapng successful retail startup oracle:
+    //   0x180F payload = u16 count (86) + 86 fixed 15-byte records.
+    // The record's three non-name bytes are intentionally kept wire-semantic-free
+    // until the original unnamed PDB type is fully named; these values reproduce
+    // the retail Zone advertisement byte-for-byte.
+    static constexpr std::array<std::string_view, kRetailMapRegistrationRecordCount> kMapNames{
+        "Rou", "RouCos03", "RouTemDn02", "EldCem01", "EldCem02", "EldGbl01", "EldPri",
+        "GoldCave", "UrgSwa01", "EldPri02", "BFGate01", "BFGate02", "BerKal01", "Bera",
+        "EldGbl01D", "Croad01D", "UrgD", "IDGate01", "BFGate03", "BFGate04", "CemDn01",
+        "ElfDn01", "ValDn01", "ValDn02", "CemDn02", "ForDn02", "GuildT040", "GuildT041",
+        "GuildT042", "GuildT043", "GuildT044", "GuildT045", "GuildT046", "GuildT047",
+        "GuildT048", "GuildT049", "Fbattle03", "MHBasic0",
+        "Job2_Dn0100", "Job2_Dn0101", "Job2_Dn0102", "Job2_Dn0103", "Job2_Dn0104",
+        "Job2_Dn0105", "Job2_Dn0106", "Job2_Dn0107", "Job2_Dn0108", "Job2_Dn0109",
+        "Job2_Dn0110", "Job2_Dn0111", "Job2_Dn0112", "Job2_Dn0113", "Job2_Dn0114",
+        "Job2_Dn0115", "Job2_Dn0116", "Job2_Dn0117", "Job2_Dn0118", "Job2_Dn0119",
+        "Job2_Dn0200", "Job2_Dn0201", "Job2_Dn0202", "Job2_Dn0203", "Job2_Dn0204",
+        "Job2_Dn0205", "Job2_Dn0206", "Job2_Dn0207", "Job2_Dn0208", "Job2_Dn0209",
+        "Job2_Dn0210", "Job2_Dn0211", "Job2_Dn0212", "Job2_Dn0213", "Job2_Dn0214",
+        "Job2_Dn0215", "Job2_Dn0216", "Job2_Dn0217", "Job2_Dn0218", "Job2_Dn0219",
+        "DarkCave", "QField01", "QField02", "BTest01", "BTest02", "BTest03", "BTest04", "RouN",
+    };
+
+    ByteVector payload;
+    payload.reserve(kRetailMapRegistrationPayloadSize);
+    AppendU16(payload, static_cast<std::uint16_t>(kMapNames.size()));
+
+    for (std::size_t index = 0; index < kMapNames.size(); ++index) {
+        Byte lead = 1;
+        if (index == 6 || (index >= 38 && index <= 77)) lead = 0;
+        if (index >= 26 && index <= 35) lead = 2;
+        payload.push_back(lead);
+
+        const auto name = kMapNames[index];
+        for (std::size_t i = 0; i < 12; ++i) {
+            payload.push_back(i < name.size() ? static_cast<Byte>(name[i]) : 0);
+        }
+
+        Byte tail0 = 0;
+        Byte tail1 = 0;
+        if (index == 6) tail1 = 1;
+        if (index >= 38 && index <= 77) {
+            tail0 = 1;
+            tail1 = 1;
+        }
+        payload.push_back(tail0);
+        payload.push_back(tail1);
+    }
+
+    return Frame{0x180F, std::move(payload)};
 }
 
 std::vector<Frame> BuildRetailMapLoginBootstrapFrames(
