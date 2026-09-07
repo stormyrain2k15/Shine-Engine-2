@@ -11,6 +11,7 @@
 #include "TW2012/Zone/MidMapCatalog.h"
 #include "TW2012/Zone/PlayerSession.h"
 #include "TW2012/Zone/ShnFileChecksum.h"
+#include "TW2012/Zone/WorldVisibility.h"
 
 #include <array>
 #include <filesystem>
@@ -77,6 +78,22 @@ void Server::Run() {
     const auto worldDataRoot = ResolveWorldDataRoot(config_);
     Log("World parameter root=" + std::filesystem::absolute(worldDataRoot).string());
 
+    auto spawnCatalog = Data::WorldSpawnCatalog::Load(std::filesystem::path(config_.shnDataRoot));
+    if (!spawnCatalog.ok()) {
+        Log("Hero spawn catalog unavailable: " + spawnCatalog.error() +
+            "; world visibility disabled; proven login path remains active");
+    } else {
+        worldSpawns_ = std::make_unique<Data::WorldSpawnCatalog>(
+            std::move(spawnCatalog).value());
+        Log("Hero spawn catalog loaded maps=" + std::to_string(worldSpawns_->mapCount()) +
+            " entities=" + std::to_string(worldSpawns_->spawnCount()) +
+            " unresolved=" + std::to_string(worldSpawns_->unresolvedNames().size()) +
+            " source=" + std::filesystem::absolute(config_.shnDataRoot).string());
+        for (const auto& name : worldSpawns_->unresolvedNames()) {
+            Log("Hero spawn unresolved MobInfo name=" + name + "; skipped for presentation");
+        }
+    }
+
     std::vector<Protocol::TW2012::MidMapInfo> midMaps;
     auto midCatalog = LoadMidMapCatalog(worldDataRoot / "Field.txt", "Fiesta");
     if (!midCatalog.ok()) {
@@ -110,6 +127,9 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
 
     const auto xorPosition = MakeXorPosition();
     PlayerSession session(xorPosition);
+    std::string activeMap;
+    std::uint16_t activePlayerHandle{};
+    bool worldPopulationSent = false;
     Log("player connected; sending SEED_ACK");
 
     auto started = session.Start();
@@ -166,6 +186,61 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                        << static_cast<unsigned>(frame.opcode)
                        << " payload=" << std::dec << frame.payload.size();
             Log(opcodeText.str());
+
+            if (frame.opcode == kMapLoginComplete.wire) {
+                if (worldPopulationSent) continue;
+                if (!worldSpawns_) {
+                    Log("WORLD VIS skipped: Hero spawn catalog unavailable");
+                    worldPopulationSent = true;
+                    continue;
+                }
+                if (activeMap.empty() || activePlayerHandle == 0U) {
+                    Log("WORLD VIS skipped: no completed MAP_LOGIN state");
+                    continue;
+                }
+
+                const auto spawns = worldSpawns_->spawnsForMap(activeMap);
+                Log("WORLD VIS map=" + activeMap +
+                    " entities=" + std::to_string(spawns.size()) +
+                    " boundary=post-0x1803");
+                auto visibility = BuildInitialWorldVisibilityFrames(
+                    spawns, activePlayerHandle, 32U);
+                if (!visibility.ok()) {
+                    Log("WORLD VIS build failed: " + visibility.error());
+                    continue;
+                }
+
+                bool sendFailed = false;
+                std::size_t batchIndex = 0;
+                for (const auto& worldFrame : visibility.value().frames) {
+                    auto encoded = Protocol::EncodeFrame(worldFrame);
+                    if (!encoded.ok()) {
+                        Log("WORLD VIS frame encode failed: " + encoded.error());
+                        sendFailed = true;
+                        break;
+                    }
+                    const auto batchCount = worldFrame.payload.empty()
+                        ? 0U
+                        : static_cast<unsigned>(worldFrame.payload.front());
+                    Log("SERVER TX opcode=0x1C09 NC_BRIEFINFO_MOB_CMD map=" + activeMap +
+                        " batch=" + std::to_string(++batchIndex) +
+                        " mobs=" + std::to_string(batchCount) +
+                        " payload=" + std::to_string(worldFrame.payload.size()));
+                    connection->Send(encoded.value());
+                    if (!connection->IsOpen()) {
+                        Log("WORLD VIS send failed");
+                        sendFailed = true;
+                        break;
+                    }
+                }
+                if (!sendFailed) {
+                    worldPopulationSent = true;
+                    Log("WORLD VIS complete map=" + activeMap +
+                        " entities=" + std::to_string(visibility.value().entityCount) +
+                        " batches=" + std::to_string(visibility.value().frames.size()));
+                }
+                continue;
+            }
 
             if (frame.opcode != kMapLoginRequest.wire) continue;
 
@@ -301,6 +376,9 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 break;
             }
 
+            activeMap = FixedText(base.currentMap);
+            activePlayerHandle = playerHandle;
+            worldPopulationSent = false;
             Log("SERVER TX 0x1802 NC_MAP_LOGIN_ACK charhandle=" +
                 std::to_string(playerHandle) +
                 " payload=238 x=" + std::to_string(base.x) +
