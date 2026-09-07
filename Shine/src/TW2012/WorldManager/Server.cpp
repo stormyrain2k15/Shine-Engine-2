@@ -556,6 +556,7 @@ void Server::ServePlayer(
                 const auto selectedCharNo = login.value().charNo;
                 const auto selectedCharacterId = login.value().characterId;
                 const auto responseOpcode = login.value().response.opcode;
+                auto postAckFrames = std::move(login.value().postAckFrames);
 
                 if (selectedCharNo.has_value()) {
                     Log("CHAR_LOGIN_REQ slot=" + std::to_string(slot) +
@@ -594,6 +595,26 @@ void Server::ServePlayer(
                         " zone=" + config_.zoneHost + ':' + std::to_string(config_.zonePort) +
                         " wldmanhandle=" + std::to_string(worldManagerHandle) +
                         " source=cached-roster");
+
+                    bool optionBootstrapOk = true;
+                    for (auto& optionFrame : postAckFrames) {
+                        const auto optionOpcode = optionFrame.opcode;
+                        const auto optionPayloadBytes = optionFrame.payload.size();
+                        if (!sendFrame(std::move(optionFrame))) {
+                            optionBootstrapOk = false;
+                            break;
+                        }
+                        std::ostringstream optionText;
+                        optionText << "CHAR_OPTION bootstrap TX opcode=0x"
+                                   << std::hex << std::uppercase << std::setw(4)
+                                   << std::setfill('0') << static_cast<unsigned>(optionOpcode)
+                                   << " payload=" << std::dec << optionPayloadBytes;
+                        Log(optionText.str());
+                    }
+                    if (!optionBootstrapOk) {
+                        connection->Close();
+                        break;
+                    }
                 } else {
                     Log("CHAR_LOGINFAIL_ACK sent slot=" + std::to_string(slot));
                 }
