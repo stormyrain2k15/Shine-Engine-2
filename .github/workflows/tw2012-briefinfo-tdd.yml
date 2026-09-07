@@ -1,0 +1,19 @@
+name: TW2012 BriefInfo TDD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Shine/tests/TW2012/BriefInfoPacketsTests.cpp'
+      - 'Shine/src/Protocol/TW2012/BriefInfoPackets.*'
+      - '.github/workflows/tw2012-briefinfo-tdd.yml'
+  workflow_dispatch:
+
+jobs:
+  compile-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile BriefInfo contract test
+        run: g++ -std=c++20 -fsyntax-only -I Shine/src -I Shine/tests Shine/tests/TW2012/BriefInfoPacketsTests.cpp
