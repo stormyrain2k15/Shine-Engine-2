@@ -7,8 +7,10 @@ on:
     paths:
       - 'Shine/tests/TW2012/BriefInfoPacketsTests.cpp'
       - 'Shine/tests/TW2012/WorldSpawnCatalogTests.cpp'
+      - 'Shine/tests/TW2012/WorldVisibilityTests.cpp'
       - 'Shine/src/Protocol/TW2012/BriefInfoPackets.*'
       - 'Shine/src/TW2012/Data/**'
+      - 'Shine/src/TW2012/Zone/WorldVisibility.*'
       - '.github/workflows/tw2012-briefinfo-tdd.yml'
   workflow_dispatch:
 
@@ -21,3 +23,11 @@ jobs:
         run: g++ -std=c++20 -fsyntax-only -I Shine/src -I Shine/tests Shine/tests/TW2012/BriefInfoPacketsTests.cpp
       - name: Compile world-spawn catalog contract test
         run: g++ -std=c++20 -fsyntax-only -I Shine/src -I Shine/tests Shine/tests/TW2012/WorldSpawnCatalogTests.cpp
+      - name: Build and run world-visibility contract test
+        run: |
+          g++ -std=c++20 -I Shine/src -I Shine/tests \
+            Shine/tests/TW2012/WorldVisibilityTests.cpp \
+            Shine/src/TW2012/Zone/WorldVisibility.cpp \
+            Shine/src/Protocol/TW2012/BriefInfoPackets.cpp \
+            -o /tmp/tw2012-world-visibility
+          /tmp/tw2012-world-visibility
