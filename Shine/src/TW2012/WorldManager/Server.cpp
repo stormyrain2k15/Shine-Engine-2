@@ -26,7 +26,6 @@
 
 namespace Shine::TW2012::WorldManager {
 namespace {
-constexpr std::uint16_t kCharacterSessionHandle = 0;
 
 std::string Hex(ByteView bytes) {
     std::ostringstream out;
@@ -53,6 +52,14 @@ std::uint16_t Server::MakeXorPosition() {
     std::uniform_int_distribution<unsigned> distribution(
         0, static_cast<unsigned>(Protocol::TW2012::XorCipher::kTableSize - 1));
     return static_cast<std::uint16_t>(distribution(generator));
+}
+
+std::uint16_t Server::AllocateWorldManagerHandle() {
+    for (;;) {
+        const auto value = nextWorldManagerHandle_.fetch_add(1);
+        const auto handle = static_cast<std::uint16_t>(value & 0xFFFFU);
+        if (handle != 0 && handle != 0xFFFFU) return handle;
+    }
 }
 
 Server::Server(
@@ -82,8 +89,12 @@ void Server::Run() {
             Log("player accept failed: " + accepted.error());
             continue;
         }
-        std::thread([this, connection = std::move(accepted).value()]() mutable {
-            ServePlayer(std::move(connection));
+        const auto worldManagerHandle = AllocateWorldManagerHandle();
+        std::thread([
+            this,
+            worldManagerHandle,
+            connection = std::move(accepted).value()]() mutable {
+            ServePlayer(worldManagerHandle, std::move(connection));
         }).detach();
     }
 }
@@ -247,6 +258,7 @@ void Server::ServeZoneService(
                     log("NC_CHAR_REGISTNUMBER_REQ no prepared transfer player=" +
                         std::to_string(routed.value().route.playerHandle) +
                         " charid=" + CharacterIdText(key.value().characterId) +
+                        " wldmanhandle=" + std::to_string(key.value().worldManagerHandle) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber));
                     continue;
                 }
@@ -264,6 +276,7 @@ void Server::ServeZoneService(
                 log("NC_CHAR_REGISTNUMBER_ACK account=" + std::to_string(registration->accountId) +
                     " charNo=" + std::to_string(registration->charNo) +
                     " charid=" + CharacterIdText(registration->characterId) +
+                    " wldmanhandle=" + std::to_string(registration->worldManagerHandle) +
                     " userReg=" + std::to_string(registration->userRegistrationNumber) +
                     " charReg=" + std::to_string(registration->characterRegistrationNumber));
                 continue;
@@ -284,22 +297,24 @@ void Server::ServeZoneService(
                     routed.value().route.registrationNumber,
                     key.value().characterId,
                     routed.value().route.playerHandle);
-                if (!registration) {
+                if (!registration ||
+                    registration->worldManagerHandle != key.value().worldManagerHandle) {
                     log("NC_CHAR_ZONE_CHARDATA_REQ correlation mismatch player=" +
                         std::to_string(routed.value().route.playerHandle) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber) +
                         " charid=" + CharacterIdText(key.value().characterId) +
-                        "; preserving connection for CN runtime evidence");
+                        " wldmanhandle=" + std::to_string(key.value().worldManagerHandle));
                     continue;
                 }
                 log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
                     std::to_string(registration->accountId) +
                     " charNo=" + std::to_string(registration->charNo) +
                     " charid=" + CharacterIdText(registration->characterId) +
+                    " wldmanhandle=" + std::to_string(registration->worldManagerHandle) +
                     " charReg=" + std::to_string(registration->characterRegistrationNumber));
 
                 auto state = characterService_.LoadState(
-                    kCharacterSessionHandle,
+                    registration->worldManagerHandle,
                     registration->charNo);
                 if (!state.ok()) {
                     log("NC_CHAR_ZONE_CHARDATA_REQ Character state load failed charNo=" +
@@ -346,7 +361,7 @@ void Server::ServeZoneService(
                     " race=" + std::to_string(state.value().shape.race) +
                     " class=" + std::to_string(state.value().shape.classId));
 
-                const auto ackBody = EncodeZoneCharacterDataAck(key.value().worldManagerHandle);
+                const auto ackBody = EncodeZoneCharacterDataAck(registration->worldManagerHandle);
                 if (!sendFrame(Protocol::Frame{
                         kZoneCharacterDataAck.wire,
                         EncodeRoutedZonePayload(stateRoute, ackBody)})) {
@@ -356,8 +371,8 @@ void Server::ServeZoneService(
                 log("NC_CHAR_ZONE_CHARDATA_ACK 0x101D sent player=" +
                     std::to_string(stateRoute.playerHandle) +
                     " charReg=" + std::to_string(stateRoute.registrationNumber) +
-                    " wldmanhandle=" + std::to_string(key.value().worldManagerHandle) +
-                    "; Z4a state return complete");
+                    " wldmanhandle=" + std::to_string(registration->worldManagerHandle) +
+                    "; retail-correlated state return complete");
                 continue;
             }
 
@@ -374,7 +389,9 @@ void Server::ServeZoneService(
     connection->Close();
 }
 
-void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
+void Server::ServePlayer(
+    std::uint16_t worldManagerHandle,
+    std::unique_ptr<Net::TcpConnection> connection) {
     using namespace Protocol::TW2012;
 
     const auto xorPosition = MakeXorPosition();
@@ -402,7 +419,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
         connection->Close();
         return;
     }
-    Log("player connected; seed sent");
+    Log("player connected wldmanhandle=" + std::to_string(worldManagerHandle) + "; seed sent");
 
     std::array<Byte, 4096> buffer{};
     while (connection->IsOpen()) {
@@ -449,10 +466,11 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 }
 
                 authenticatedAccountId = *accountId;
-                Log("player transfer verified account=" + std::to_string(*accountId));
+                Log("player transfer verified account=" + std::to_string(*accountId) +
+                    " wldmanhandle=" + std::to_string(worldManagerHandle));
 
                 auto rosterPayload = characterService_.List(
-                    kCharacterSessionHandle,
+                    worldManagerHandle,
                     *accountId);
                 if (!rosterPayload.ok()) {
                     Log("Character S2S roster load failed account=" +
@@ -462,8 +480,9 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 }
 
                 auto rosterInfo = ValidateAvatarInfoResponse(rosterPayload.value());
-                if (!rosterInfo.ok() || rosterInfo.value().backendFailure) {
-                    Log("Character S2S roster response invalid");
+                if (!rosterInfo.ok() || rosterInfo.value().backendFailure ||
+                    rosterInfo.value().sessionHandle != worldManagerHandle) {
+                    Log("Character S2S roster response invalid or WM handle mismatch");
                     connection->Close();
                     break;
                 }
@@ -550,7 +569,8 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     if (!zoneTransfers_.Prepare(
                             *authenticatedAccountId,
                             *selectedCharNo,
-                            *selectedCharacterId)) {
+                            *selectedCharacterId,
+                            worldManagerHandle)) {
                         Log("CHAR_LOGIN_REQ failed to prepare Zone transfer");
                         connection->Close();
                         break;
@@ -558,7 +578,8 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     Log("prepared Zone transfer account=" +
                         std::to_string(*authenticatedAccountId) +
                         " charNo=" + std::to_string(*selectedCharNo) +
-                        " charid=" + CharacterIdText(*selectedCharacterId));
+                        " charid=" + CharacterIdText(*selectedCharacterId) +
+                        " wldmanhandle=" + std::to_string(worldManagerHandle));
                 }
 
                 auto response = std::move(login.value().response);
@@ -571,6 +592,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     Log("CHAR_LOGIN_ACK sent slot=" + std::to_string(slot) +
                         " charNo=" + std::to_string(*selectedCharNo) +
                         " zone=" + config_.zoneHost + ':' + std::to_string(config_.zonePort) +
+                        " wldmanhandle=" + std::to_string(worldManagerHandle) +
                         " source=cached-roster");
                 } else {
                     Log("CHAR_LOGINFAIL_ACK sent slot=" + std::to_string(slot));
@@ -609,7 +631,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 " face=" + std::to_string(create.face));
 
             auto characterResponse = characterService_.Create(
-                kCharacterSessionHandle,
+                worldManagerHandle,
                 *authenticatedAccountId,
                 config_.worldId,
                 0,
@@ -624,7 +646,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
 
             auto clientResponse = BuildClientAvatarCreateResponse(
                 characterResponse.value(),
-                kCharacterSessionHandle,
+                worldManagerHandle,
                 create.name);
             if (!clientResponse.ok()) {
                 Log("Character S2S create response rejected: " + clientResponse.error());
@@ -646,7 +668,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
         }
     }
 
-    Log("player disconnected");
+    Log("player disconnected wldmanhandle=" + std::to_string(worldManagerHandle));
     connection->Close();
 }
 
