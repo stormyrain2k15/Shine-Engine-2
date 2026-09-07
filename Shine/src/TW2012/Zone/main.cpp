@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-zone.toml");
 
-        std::cerr << "[tw2012-zone-build] RWM-CHAR-HANDOFF-4CH\n" << std::flush;
+        std::cerr << "[tw2012-zone-build] RWM-CHAR-STATE-TRAILER\n" << std::flush;
         std::cerr << "[tw2012-zone-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::Zone::LoadConfig(configPath);
         if (!loaded.ok()) {
