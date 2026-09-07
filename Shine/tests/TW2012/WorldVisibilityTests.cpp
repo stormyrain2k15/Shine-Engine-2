@@ -60,7 +60,15 @@ int main() {
     }
 
     CHECK(!BuildInitialWorldVisibilityFrames(spawns, 1U, 0U).ok());
-    CHECK(!BuildInitialWorldVisibilityFrames(spawns, 1U, 31U).ok());
+
+    // Callers may request a larger batch, but the wire path must still cap at retail 30.
+    auto oversized = BuildInitialWorldVisibilityFrames(spawns, 1U, 31U);
+    CHECK(oversized.ok());
+    if (oversized.ok()) {
+        CHECK(oversized.value().frames.size() == 2U);
+        CHECK(oversized.value().frames[0].payload[0] == 30U);
+        CHECK(oversized.value().frames[1].payload[0] == 3U);
+    }
 
     return FinishTests("TW2012WorldVisibilityTests");
 }
