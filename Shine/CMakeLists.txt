@@ -33,6 +33,16 @@ target_link_libraries(ShineProtocol PUBLIC ShineCommon)
 target_include_directories(ShineProtocol PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(ShineProtocol PUBLIC cxx_std_20)
 
+add_library(ShineTW2012Data STATIC
+    src/TW2012/Data/ShnTable.cpp
+    src/TW2012/Data/WorldText.cpp
+    src/TW2012/Data/SpawnData.cpp
+    src/TW2012/Data/WorldSpawnCatalog.cpp
+)
+target_link_libraries(ShineTW2012Data PUBLIC ShineCommon)
+target_include_directories(ShineTW2012Data PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_features(ShineTW2012Data PUBLIC cxx_std_20)
+
 add_library(ShineLoginCore STATIC
     src/Login/LoginSession.cpp
 )
@@ -89,7 +99,7 @@ add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
 )
-target_link_libraries(ShineTW2012ZoneCore PUBLIC ShineCommon ShineProtocol)
+target_link_libraries(ShineTW2012ZoneCore PUBLIC ShineCommon ShineProtocol ShineTW2012Data)
 target_include_directories(ShineTW2012ZoneCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(ShineTW2012ZoneCore PUBLIC cxx_std_20)
 
@@ -224,6 +234,7 @@ if(WIN32)
         ShineCommon
         ShineProtocol
         ShineTW2012ZoneCore
+        ShineTW2012Data
         ShineNet
     )
     target_compile_features(ShineTw2012Zone PRIVATE cxx_std_20)
