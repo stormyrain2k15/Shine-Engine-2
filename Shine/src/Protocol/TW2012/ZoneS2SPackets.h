@@ -20,6 +20,7 @@ inline constexpr OpcodeDef kZoneCharacterShapeCommand      = Define(0x0420);
 inline constexpr std::size_t kZoneRouteHeaderSize = 6;
 inline constexpr std::size_t kZoneCharacterLoginKeySize = 18;
 inline constexpr std::size_t kCharacterRegisterNumberAckSize = 26;
+inline constexpr std::size_t kRetailZoneStateTrailerSize = 2;
 
 struct ZoneRouteHeader {
     std::uint16_t playerHandle{};
@@ -40,6 +41,7 @@ struct CharacterRegisterNumberAck {
 struct RoutedZonePayload {
     ZoneRouteHeader route;
     ByteVector body;
+    ByteVector trailingBytes;
 };
 
 [[nodiscard]] ByteVector EncodeZoneRouteHeader(const ZoneRouteHeader& route);
@@ -53,6 +55,9 @@ struct RoutedZonePayload {
 
 [[nodiscard]] ByteVector EncodeRoutedZonePayload(const ZoneRouteHeader& route, ByteView body);
 [[nodiscard]] Result<RoutedZonePayload> DecodeRoutedZonePayload(ByteView payload, std::size_t expectedBodySize);
+[[nodiscard]] Result<RoutedZonePayload> DecodeRetailRoutedZoneStatePayload(
+    ByteView payload,
+    std::size_t expectedBodySize);
 
 [[nodiscard]] ByteVector EncodeZoneCharacterDataAck(std::uint16_t worldManagerHandle);
 [[nodiscard]] Result<std::uint16_t> DecodeZoneCharacterDataAck(ByteView payload);
