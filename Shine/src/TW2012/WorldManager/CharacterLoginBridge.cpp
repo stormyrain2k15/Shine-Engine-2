@@ -68,6 +68,61 @@ std::vector<Protocol::Frame> BuildRetailCharOptionBootstrap() {
 }
 }
 
+Result<std::optional<Protocol::Frame>> BuildRetailPostHandoffResponse(
+    std::uint16_t requestOpcode,
+    ByteView requestPayload) {
+    using namespace Protocol::TW2012;
+
+    const auto requireEmpty = [&]() -> Result<std::optional<Protocol::Frame>> {
+        if (!requestPayload.empty()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(
+                "TW2012 retail post-handoff request expected empty payload");
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
+    };
+
+    if (requestOpcode == kCharacterOptionShortcutSizeRequest.wire) {
+        auto validated = requireEmpty();
+        if (!validated.ok()) return validated;
+
+        // Successful TW2012 retail WM capture. This is the client-side
+        // option-size response requested after 0x1003 and before map commit.
+        static constexpr std::string_view kPayload =
+            "0030000000309b451cf4342b0a44a31443ccfffd1b2cc04300";
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kCharacterOptionShortcutSizeAck.wire,
+            DecodeOracleHex(kPayload),
+        });
+    }
+
+    if (requestOpcode == kCharacterOptionWindowPositionRequest.wire) {
+        auto validated = requireEmpty();
+        if (!validated.ok()) return validated;
+
+        // Successful TW2012 retail WM capture. The payload contains opaque
+        // legacy option/window state; preserve it byte-for-byte for this
+        // boundary probe rather than inventing a structure prematurely.
+        static constexpr std::string_view kPayload =
+            "00289b611e0000611e7f0000007f000000c000611e02000000000000003d08003550645b6e00000000080000007f000000fdffffff900600967f00000050645b6eb8fb381e000000003d080035c000611e580600003d0800005afeffffa853611e0000611e0a00000001000000000100016304000070a6611e0000611e7f00000070a6611e78a6611e00000000a853611e7f000000fc01000000000000010000002800011e7002611eff0700003d08003500000000630400007002611e77a6611e7f00000000000000fcfc381e70b50e77f29f9cc2feffffff98fc381e1c710b774c060000580600000000000068fc381e309b611e0000611ec0fc0101a853611ec000611e3d08003597060000200000000000750f0000ab00fc0100007002611e200000004b001b00f0fc381e44b37b18e8fc381e5f650b775300000020000000bca7750f0000ab00feffffffd4fc381e080000004c0600000200000078a6611e30000000d007fc0064000000442d966e30000000309b611e709d781830b37b18000000002cc04300";
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kCharacterOptionWindowPositionAck.wire,
+            DecodeOracleHex(kPayload),
+        });
+    }
+
+    if (requestOpcode == kPostHandoffAuxRequest.wire) {
+        auto validated = requireEmpty();
+        if (!validated.ok()) return validated;
+
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            kPostHandoffAuxAck.wire,
+            ByteVector{0xB1, 0x0D, 0x00, 0x00},
+        });
+    }
+
+    return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
+}
+
 Result<CharacterLoginBridgeResult> BuildCharacterLoginResponse(
     ByteView rosterPayload,
     ByteView requestPayload,
