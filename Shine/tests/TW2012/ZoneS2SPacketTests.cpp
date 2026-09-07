@@ -73,7 +73,21 @@ int main() {
         CHECK(split.value().route.playerHandle == 0x1234);
         CHECK(split.value().route.registrationNumber == 0x89ABCDEFu);
         CHECK(split.value().body == keyBytes);
+        CHECK(split.value().trailingBytes.empty());
     }
+
+    auto retailRouted = routed;
+    retailRouted.push_back(0x20);
+    retailRouted.push_back(0x1A);
+    auto retailSplit = DecodeRoutedZonePayload(retailRouted, 18);
+    CHECK(retailSplit.ok());
+    if (retailSplit.ok()) {
+        CHECK(retailSplit.value().route.playerHandle == 0x1234);
+        CHECK(retailSplit.value().registrationNumber == 0x89ABCDEFu);
+        CHECK(retailSplit.value().body == keyBytes);
+        CHECK(retailSplit.value().trailingBytes == ByteVector({0x20, 0x1A}));
+    }
+    CHECK(!DecodeRoutedZonePayload(ByteVector(27, 0), 18).ok());
 
     auto finalAck = EncodeZoneCharacterDataAck(0xCAFE);
     CHECK(finalAck == ByteVector({0xFE, 0xCA}));
