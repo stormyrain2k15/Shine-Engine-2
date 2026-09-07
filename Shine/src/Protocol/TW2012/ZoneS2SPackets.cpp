@@ -126,12 +126,6 @@ ByteVector EncodeRoutedZonePayload(const ZoneRouteHeader& route, ByteView body) 
 }
 
 Result<RoutedZonePayload> DecodeRoutedZonePayload(ByteView payload, std::size_t expectedBodySize) {
-    return DecodeRoutedZonePayloadParts(payload, expectedBodySize, 0);
-}
-
-Result<RoutedZonePayload> DecodeRetailRoutedZoneStatePayload(
-    ByteView payload,
-    std::size_t expectedBodySize) {
     const auto exactSize = kZoneRouteHeaderSize + expectedBodySize;
     if (payload.size() == exactSize) {
         return DecodeRoutedZonePayloadParts(payload, expectedBodySize, 0);
@@ -142,8 +136,13 @@ Result<RoutedZonePayload> DecodeRetailRoutedZoneStatePayload(
             expectedBodySize,
             kRetailZoneStateTrailerSize);
     }
-    return Result<RoutedZonePayload>::Failure(
-        "TW2012 retail routed Zone state payload has unexpected size");
+    return Result<RoutedZonePayload>::Failure("TW2012 routed Zone payload has unexpected size");
+}
+
+Result<RoutedZonePayload> DecodeRetailRoutedZoneStatePayload(
+    ByteView payload,
+    std::size_t expectedBodySize) {
+    return DecodeRoutedZonePayload(payload, expectedBodySize);
 }
 
 ByteVector EncodeZoneCharacterDataAck(std::uint16_t worldManagerHandle) {
