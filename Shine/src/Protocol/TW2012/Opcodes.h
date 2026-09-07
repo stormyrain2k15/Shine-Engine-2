@@ -61,6 +61,9 @@ inline constexpr OpcodeDef kMapLoginRequest         = Define(0x0601);
 inline constexpr OpcodeDef kMapLoginAck             = Define(0x0602);
 inline constexpr OpcodeDef kMapLoginComplete        = Define(0x0603);
 inline constexpr OpcodeDef kMapLoginFailAck         = Define(0x0604);
+inline constexpr OpcodeDef kCharacterOptionImproveGetShortcutData = Define(0x1C32);
+inline constexpr OpcodeDef kCharacterOptionImproveGetKeymap       = Define(0x1C33);
+inline constexpr OpcodeDef kCharacterOptionImproveGetGameOption   = Define(0x1C34);
 // The compiled TW2012 Login build uses the legacy 0x0301 request / 0x0303
 // allowed-ACK pair. Do not replace this with the later generic USER 0x0367 ACK.
 inline constexpr OpcodeDef kVersionAllowedAck       = Define(0x0303);
