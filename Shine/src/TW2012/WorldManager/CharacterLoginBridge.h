@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Shine::TW2012::WorldManager {
 
@@ -16,6 +17,7 @@ struct CharacterLoginBridgeResult {
     std::uint8_t slot{};
     std::optional<std::int32_t> charNo;
     std::optional<std::array<Byte, 16>> characterId;
+    std::vector<Protocol::Frame> postAckFrames;
 };
 
 [[nodiscard]] Result<CharacterLoginBridgeResult> BuildCharacterLoginResponse(
