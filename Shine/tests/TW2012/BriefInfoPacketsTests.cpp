@@ -23,7 +23,7 @@ int main() {
     mob.direction = 0xAB;
     mob.flagState = 0x01;
     mob.flag[0] = 0x9A;
-    mob.flag[76] = 0xBC;
+    mob.flag[75] = 0xBC;
     mob.animation[0] = static_cast<Byte>('I');
     mob.animation[1] = static_cast<Byte>('D');
     mob.animation[2] = static_cast<Byte>('L');
@@ -31,7 +31,7 @@ int main() {
 
     const auto encoded = EncodeBriefInfoRegenMob(mob);
     CHECK(encoded.size() == kBriefInfoRegenMobSize);
-    CHECK(encoded.size() == 124U);
+    CHECK(encoded.size() == 123U);
     CHECK(encoded[0] == 0x34);
     CHECK(encoded[1] == 0x12);
     CHECK(encoded[2] == 0x02);
@@ -48,12 +48,12 @@ int main() {
     CHECK(encoded[13] == 0xAB);
     CHECK(encoded[14] == 0x01);
     CHECK(encoded[15] == 0x9A);
-    CHECK(encoded[91] == 0xBC);
-    CHECK(encoded[92] == static_cast<Byte>('I'));
-    CHECK(encoded[93] == static_cast<Byte>('D'));
-    CHECK(encoded[94] == static_cast<Byte>('L'));
-    CHECK(encoded[95] == static_cast<Byte>('E'));
-    CHECK(encoded[123] == 0x00);
+    CHECK(encoded[90] == 0xBC);
+    CHECK(encoded[91] == static_cast<Byte>('I'));
+    CHECK(encoded[92] == static_cast<Byte>('D'));
+    CHECK(encoded[93] == static_cast<Byte>('L'));
+    CHECK(encoded[94] == static_cast<Byte>('E'));
+    CHECK(encoded[122] == 0x00);
 
     std::array<BriefInfoRegenMob, 2> mobs{mob, mob};
     mobs[1].handle = 0x4321;
