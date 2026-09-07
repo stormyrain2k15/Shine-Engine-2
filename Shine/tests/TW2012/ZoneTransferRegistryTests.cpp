@@ -31,9 +31,13 @@ int main() {
         CHECK(registration->accountId == 6);
         CHECK(registration->charNo == 18);
         CHECK(registration->playerHandle == 0x0042);
-        CHECK(registration->userRegistrationNumber != 0xFFFFFFFFu);
-        CHECK(registration->characterRegistrationNumber != 0xFFFFFFFFu);
-        CHECK(registration->userRegistrationNumber != registration->characterRegistrationNumber);
+
+        // Successful TW retail runtime returned userReg=6 and charReg=25 for
+        // account 6 / Aqua charNo 25. Lock that behavior: these are the
+        // existing user/character registration identities, not a synthetic
+        // counter owned by the Zone handoff bridge.
+        CHECK(registration->userRegistrationNumber == 6);
+        CHECK(registration->characterRegistrationNumber == 18);
 
         auto validated = registry.ValidateCharacterDataRequest(
             registration->characterRegistrationNumber, lizzie, 0x0042);
