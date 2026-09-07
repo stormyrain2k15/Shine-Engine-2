@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 #include "Protocol/TW2012/MidPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/ZonePackets.h"
 #include "TW2012/Zone/MidBootstrapSession.h"
 
 #include <algorithm>
@@ -70,7 +71,31 @@ int main() {
 
     auto authenticated = session.OnFrame(Frame{kS2SConnectionAck.wire, EncodeS2SConnectionAck(0)});
     CHECK(authenticated.ok());
-    if (authenticated.ok()) CHECK(!authenticated.value().has_value());
+    CHECK(authenticated.ok() && authenticated.value().has_value());
+    if (authenticated.ok() && authenticated.value().has_value()) {
+        const auto& regist = *authenticated.value();
+        CHECK(regist.opcode == 0x180F);
+        CHECK(regist.payload.size() == kRetailMapRegistrationPayloadSize);
+        CHECK(regist.payload.size() == 1292);
+        CHECK(regist.payload[0] == 0x56);
+        CHECK(regist.payload[1] == 0x00);
+
+        // First retail record is 01 + Name3("Rou") + 00 00.
+        CHECK(regist.payload[2] == 0x01);
+        CHECK(regist.payload[3] == static_cast<Byte>('R'));
+        CHECK(regist.payload[4] == static_cast<Byte>('o'));
+        CHECK(regist.payload[5] == static_cast<Byte>('u'));
+
+        // Last retail record is 01 + Name3("RouN") + 00 00.
+        const auto last = 2 + (kRetailMapRegistrationRecordCount - 1) * kRetailMapRegistrationRecordSize;
+        CHECK(regist.payload[last] == 0x01);
+        CHECK(regist.payload[last + 1] == static_cast<Byte>('R'));
+        CHECK(regist.payload[last + 2] == static_cast<Byte>('o'));
+        CHECK(regist.payload[last + 3] == static_cast<Byte>('u'));
+        CHECK(regist.payload[last + 4] == static_cast<Byte>('N'));
+        CHECK(regist.payload[last + 13] == 0x00);
+        CHECK(regist.payload[last + 14] == 0x00);
+    }
     CHECK(session.authenticated());
 
     auto mapInfo = session.OnFrame(Frame{kMidGetMapInfoRequest.wire, requestPayload});
