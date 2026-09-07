@@ -4,7 +4,28 @@
 #include "TW2012/WorldManager/CharacterLoginBridge.h"
 
 #include <array>
+#include <string_view>
 #include <vector>
+
+namespace {
+
+Shine::Byte HexNibble(char value) {
+    if (value >= '0' && value <= '9') return static_cast<Shine::Byte>(value - '0');
+    if (value >= 'a' && value <= 'f') return static_cast<Shine::Byte>(value - 'a' + 10);
+    if (value >= 'A' && value <= 'F') return static_cast<Shine::Byte>(value - 'A' + 10);
+    return 0;
+}
+
+Shine::ByteVector DecodeHex(std::string_view text) {
+    Shine::ByteVector out;
+    out.reserve(text.size() / 2);
+    for (std::size_t i = 0; i + 1 < text.size(); i += 2) {
+        out.push_back(static_cast<Shine::Byte>((HexNibble(text[i]) << 4U) | HexNibble(text[i + 1])));
+    }
+    return out;
+}
+
+}
 
 int main() {
     using namespace Shine;
@@ -84,6 +105,40 @@ int main() {
             CHECK(gameOption.payload[1] == 0x00);
         }
     }
+
+    const auto shortcutSizeReply = BuildRetailPostHandoffResponse(0x7004, {});
+    CHECK(shortcutSizeReply.ok());
+    CHECK(shortcutSizeReply.ok() && shortcutSizeReply.value().has_value());
+    if (shortcutSizeReply.ok() && shortcutSizeReply.value()) {
+        CHECK(shortcutSizeReply.value()->opcode == 0x7005);
+        CHECK(shortcutSizeReply.value()->payload == DecodeHex(
+            "0030000000309b451cf4342b0a44a31443ccfffd1b2cc04300"));
+    }
+
+    const auto windowPositionReply = BuildRetailPostHandoffResponse(0x700C, {});
+    CHECK(windowPositionReply.ok());
+    CHECK(windowPositionReply.ok() && windowPositionReply.value().has_value());
+    if (windowPositionReply.ok() && windowPositionReply.value()) {
+        CHECK(windowPositionReply.value()->opcode == 0x700D);
+        CHECK(windowPositionReply.value()->payload == DecodeHex(
+            "00289b611e0000611e7f0000007f000000c000611e02000000000000003d08003550645b6e00000000080000007f000000fdffffff900600967f00000050645b6eb8fb381e000000003d080035c000611e580600003d0800005afeffffa853611e0000611e0a00000001000000000100016304000070a6611e0000611e7f00000070a6611e78a6611e00000000a853611e7f000000fc01000000000000010000002800011e7002611eff0700003d08003500000000630400007002611e77a6611e7f00000000000000fcfc381e70b50e77f29f9cc2feffffff98fc381e1c710b774c060000580600000000000068fc381e309b611e0000611ec0fc0101a853611ec000611e3d08003597060000200000000000750f0000ab00fc0100007002611e200000004b001b00f0fc381e44b37b18e8fc381e5f650b775300000020000000bca7750f0000ab00feffffffd4fc381e080000004c0600000200000078a6611e30000000d007fc0064000000442d966e30000000309b611e709d781830b37b18000000002cc04300"));
+    }
+
+    const auto auxReply = BuildRetailPostHandoffResponse(0x7C06, {});
+    CHECK(auxReply.ok());
+    CHECK(auxReply.ok() && auxReply.value().has_value());
+    if (auxReply.ok() && auxReply.value()) {
+        CHECK(auxReply.value()->opcode == 0x7C07);
+        CHECK(auxReply.value()->payload == ByteVector({0xB1, 0x0D, 0x00, 0x00}));
+    }
+
+    const auto unknownReply = BuildRetailPostHandoffResponse(0x2222, {});
+    CHECK(unknownReply.ok());
+    CHECK(unknownReply.ok() && !unknownReply.value().has_value());
+
+    CHECK(!BuildRetailPostHandoffResponse(0x7004, ByteVector{0x01}).ok());
+    CHECK(!BuildRetailPostHandoffResponse(0x700C, ByteVector{0x01}).ok());
+    CHECK(!BuildRetailPostHandoffResponse(0x7C06, ByteVector{0x01}).ok());
 
     auto emptySlot = BuildCharacterLoginResponse(
         roster.value(), ByteVector{0x01}, "127.0.0.1", 9120);
