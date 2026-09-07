@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "Protocol/TW2012/BriefInfoPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "TW2012/Data/WorldSpawnCatalog.h"
 #include "TW2012/Zone/WorldVisibility.h"
