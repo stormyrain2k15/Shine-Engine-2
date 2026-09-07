@@ -4,6 +4,7 @@
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/MidPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
+#include "Protocol/TW2012/ZonePackets.h"
 #include "TW2012/Zone/MidBootstrapSession.h"
 
 #include <array>
@@ -156,7 +157,11 @@ Result<bool> RunConnected(
         sent = SendFrame(*connection, *response.value());
         if (!sent.ok()) return sent;
 
-        if (response.value()->opcode == kMidGetMapInfoAck.wire) {
+        if (response.value()->opcode == 0x180F) {
+            LogMid(tag + "TX 0x180F NC_MAP_REGIST_CMD maps=" +
+                std::to_string(kRetailMapRegistrationRecordCount) +
+                " payload=" + std::to_string(response.value()->payload.size()));
+        } else if (response.value()->opcode == kMidGetMapInfoAck.wire) {
             auto decoded = DecodeMidGetMapInfoAck(response.value()->payload);
             const auto count = decoded.ok() ? decoded.value().size() : 0;
             LogMid(tag + "TX 0xC002 NC_MID_GET_MAP_INFO_ACK maps=" + std::to_string(count) +
