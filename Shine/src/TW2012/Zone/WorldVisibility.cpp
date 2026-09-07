@@ -4,7 +4,6 @@
 #include "Protocol/TW2012/Opcodes.h"
 
 #include <algorithm>
-#include <limits>
 
 namespace Shine::TW2012::Zone {
 namespace {
@@ -26,21 +25,26 @@ Result<WorldVisibilityFrames> BuildInitialWorldVisibilityFrames(
     std::size_t maxPerBatch) {
     using namespace Protocol::TW2012;
 
-    if (maxPerBatch == 0U || maxPerBatch > std::numeric_limits<std::uint8_t>::max()) {
-        return Result<WorldVisibilityFrames>::Failure("world visibility batch size is outside u8 range");
+    if (maxPerBatch == 0U) {
+        return Result<WorldVisibilityFrames>::Failure("world visibility batch size cannot be zero");
     }
+
+    // Exact CN2012 Zone bixm_Exchange flushes its NC_BRIEFINFO_MOB_CMD
+    // packet at 0x1E records. Treat the caller value as a requested upper
+    // bound, but never exceed the retail wire maximum.
+    const auto batchSize = std::min(maxPerBatch, kRetailBriefInfoMobBatchMax);
 
     WorldVisibilityFrames result;
     result.entityCount = spawns.size();
-    result.frames.reserve((spawns.size() + maxPerBatch - 1U) / maxPerBatch);
+    result.frames.reserve((spawns.size() + batchSize - 1U) / batchSize);
 
     std::uint16_t nextHandle = 0x0100U;
     std::vector<BriefInfoRegenMob> records;
-    records.reserve(maxPerBatch);
+    records.reserve(batchSize);
 
     for (std::size_t offset = 0; offset < spawns.size();) {
         records.clear();
-        const auto end = std::min(spawns.size(), offset + maxPerBatch);
+        const auto end = std::min(spawns.size(), offset + batchSize);
         for (std::size_t i = offset; i < end; ++i) {
             const auto& spawn = spawns[i];
             BriefInfoRegenMob record;
@@ -49,9 +53,8 @@ Result<WorldVisibilityFrames> BuildInitialWorldVisibilityFrames(
             record.mobId = spawn.mobId;
             record.x = spawn.x;
             record.y = spawn.y;
-            // The source files carry signed degrees/ranges, but the retail u8
-            // direction conversion is not proven yet. Zero is intentional for
-            // this presentation-only probe rather than inventing a transform.
+            // Direction conversion is not required for object creation. Keep
+            // this neutral until its exact source semantics are wired separately.
             record.direction = 0;
             record.flagState = 0;
             records.push_back(record);
