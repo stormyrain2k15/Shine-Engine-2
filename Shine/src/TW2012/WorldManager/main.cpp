@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-worldmanager.toml");
 
-        std::cerr << "[tw2012-wm-build] RWM-PLAYER-HANDLE-HANDOFF\n" << std::flush;
+        std::cerr << "[tw2012-wm-build] RWM-CHAR-OPTION-HANDOFF\n" << std::flush;
         std::cerr << "[tw2012-wm-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::WorldManager::LoadConfig(configPath);
         if (!loaded.ok()) {
@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
                   << config.zonePort << '\n'
                   << "  handoff identity: per-player WM handle propagated through Character and Zone\n"
                   << "  registration identity: userReg=accountId, charReg=charNo (retail runtime contract)\n"
+                  << "  client handoff bootstrap: 0x1003 -> 0x7032 -> 0x7033 -> 0x7034\n"
                   << "  roster source: Character Service\n"
                   << "  create source: Character Service\n"
                   << "  diagnostic suppress GAMETIME_ACK: "
