@@ -26,4 +26,8 @@ struct CharacterLoginBridgeResult {
     const std::string& zoneIp,
     std::uint16_t zonePort);
 
+[[nodiscard]] Result<std::optional<Protocol::Frame>> BuildRetailPostHandoffResponse(
+    std::uint16_t requestOpcode,
+    ByteView requestPayload);
+
 }
