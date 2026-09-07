@@ -20,22 +20,29 @@ std::array<Byte, 16> CharacterId(const std::string& text) {
 int main() {
     ZoneTransferRegistry registry;
     const auto lizzie = CharacterId("LizzieBorden");
+    constexpr std::uint16_t wmHandle = 0x36B0;
 
-    CHECK(registry.Prepare(6, 18, lizzie));
-    CHECK(!registry.Prepare(0, 18, lizzie));
-    CHECK(!registry.Prepare(6, 0, lizzie));
+    CHECK(registry.Prepare(6, 18, lizzie, wmHandle));
+    CHECK(!registry.Prepare(0, 18, lizzie, wmHandle));
+    CHECK(!registry.Prepare(6, 0, lizzie, wmHandle));
+    CHECK(!registry.Prepare(6, 18, lizzie, 0));
 
-    auto registration = registry.Register(lizzie, 0, 0x0042);
+    // A Zone may only claim the prepared character using the WM handle that
+    // the client received in its character-select roster. This is the same
+    // handle the client later echoes in MAP_LOGIN_REQ/0x104B.
+    CHECK(!registry.Register(lizzie, static_cast<std::uint16_t>(wmHandle + 1), 0x0042).has_value());
+
+    auto registration = registry.Register(lizzie, wmHandle, 0x0042);
     CHECK(registration.has_value());
     if (registration) {
         CHECK(registration->accountId == 6);
         CHECK(registration->charNo == 18);
+        CHECK(registration->worldManagerHandle == wmHandle);
         CHECK(registration->playerHandle == 0x0042);
 
         // Successful TW retail runtime returned userReg=6 and charReg=25 for
-        // account 6 / Aqua charNo 25. Lock that behavior: these are the
-        // existing user/character registration identities, not a synthetic
-        // counter owned by the Zone handoff bridge.
+        // account 6 / Aqua charNo 25. These are the existing registration
+        // identities, not a synthetic counter owned by the handoff bridge.
         CHECK(registration->userRegistrationNumber == 6);
         CHECK(registration->characterRegistrationNumber == 18);
 
@@ -50,7 +57,7 @@ int main() {
             registration->characterRegistrationNumber, lizzie, 0x0043).has_value());
     }
 
-    CHECK(!registry.Register(CharacterId("Stormy"), 0, 0x0043).has_value());
+    CHECK(!registry.Register(CharacterId("Stormy"), wmHandle, 0x0043).has_value());
 
     return FinishTests("TW2012ZoneTransferRegistryTests");
 }
