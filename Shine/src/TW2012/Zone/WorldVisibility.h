@@ -11,6 +11,8 @@
 
 namespace Shine::TW2012::Zone {
 
+inline constexpr std::size_t kRetailBriefInfoMobBatchMax = 30U;
+
 struct WorldVisibilityFrames {
     std::size_t entityCount{};
     std::vector<Protocol::Frame> frames;
@@ -19,6 +21,6 @@ struct WorldVisibilityFrames {
 [[nodiscard]] Result<WorldVisibilityFrames> BuildInitialWorldVisibilityFrames(
     std::span<const Data::WorldVisualSpawn> spawns,
     std::uint16_t playerHandle,
-    std::size_t maxPerBatch = 32U);
+    std::size_t maxPerBatch = kRetailBriefInfoMobBatchMax);
 
 }
