@@ -75,12 +75,12 @@ int main() {
         CHECK(visibility.value().entities[32].spawn.kind == WorldVisualSpawnKind::Npc);
 
         // Client interaction requests carry exactly one little-endian world handle.
-        const Bytes validHandle{0x01U, 0x01U};
+        const ByteVector validHandle{0x01U, 0x01U};
         auto parsed = ParseWorldObjectHandle(validHandle);
         CHECK(parsed.ok());
         if (parsed.ok()) CHECK(parsed.value() == 0x0101U);
-        CHECK(!ParseWorldObjectHandle(Bytes{0x01U}).ok());
-        CHECK(!ParseWorldObjectHandle(Bytes{0x01U, 0x01U, 0x00U}).ok());
+        CHECK(!ParseWorldObjectHandle(ByteVector{0x01U}).ok());
+        CHECK(!ParseWorldObjectHandle(ByteVector{0x01U, 0x01U, 0x00U}).ok());
 
         const auto* entity = FindVisibleWorldEntity(visibility.value().entities, 0x0101U);
         CHECK(entity != nullptr);

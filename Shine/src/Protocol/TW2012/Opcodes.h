@@ -64,6 +64,13 @@ inline constexpr OpcodeDef kMapLoginFailAck         = Define(0x0604);
 inline constexpr OpcodeDef kBriefInfoRegenMob       = Define(0x0708);
 inline constexpr OpcodeDef kBriefInfoMob            = Define(0x0709);
 
+// Retail TW2012 Zone interaction traffic recovered from the original Zone.
+inline constexpr OpcodeDef kNpcClick                = Define(0x080A); // wire 0x200A
+inline constexpr OpcodeDef kNpcMenuOpen             = Define(0x081C); // wire 0x201C, server -> client
+inline constexpr OpcodeDef kNpcMenuOpenAck          = Define(0x081D); // wire 0x201D, client -> server
+inline constexpr OpcodeDef kBattleTargetRequest     = Define(0x0901); // wire 0x2401
+inline constexpr OpcodeDef kBattleTargetInfo        = Define(0x0902); // wire 0x2402
+
 // Retail TW2012 WorldManager client-side character-option handoff traffic.
 // The client requests these after 0x1003 while its WM socket remains alive.
 inline constexpr OpcodeDef kCharacterOptionShortcutSizeRequest   = Define(0x1C04);

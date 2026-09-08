@@ -11,6 +11,7 @@ on:
       - 'Shine/src/Protocol/TW2012/BriefInfoPackets.*'
       - 'Shine/src/TW2012/Data/**'
       - 'Shine/src/TW2012/Zone/WorldVisibility.*'
+      - 'Shine/src/TW2012/Zone/WorldInteraction.*'
       - '.github/workflows/tw2012-briefinfo-tdd.yml'
   workflow_dispatch:
 
@@ -28,6 +29,7 @@ jobs:
           g++ -std=c++20 -I Shine/src -I Shine/tests \
             Shine/tests/TW2012/WorldVisibilityTests.cpp \
             Shine/src/TW2012/Zone/WorldVisibility.cpp \
+            Shine/src/TW2012/Zone/WorldInteraction.cpp \
             Shine/src/Protocol/TW2012/BriefInfoPackets.cpp \
             -o /tmp/tw2012-world-visibility
           /tmp/tw2012-world-visibility
