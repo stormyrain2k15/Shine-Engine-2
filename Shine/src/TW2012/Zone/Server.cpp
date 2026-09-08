@@ -87,48 +87,26 @@ void Server::Run() {
     const auto worldDataRoot = ResolveWorldDataRoot(config_);
     Log("World parameter root=" + std::filesystem::absolute(worldDataRoot).string());
 
-    auto spawnCatalog = Data::WorldSpawnCatalog::Load(std::filesystem::path(config_.shnDataRoot));
-    if (!spawnCatalog.ok()) {
-        Log("Hero spawn catalog unavailable: " + spawnCatalog.error() +
-            "; world visibility disabled; proven login path remains active");
+    auto zoneContent = Data::ZoneContentCatalog::Load(
+        std::filesystem::path(config_.shnDataRoot),
+        worldDataRoot / "Field.txt",
+        "Fiesta",
+        config_.zoneId);
+    if (!zoneContent.ok()) {
+        Log("Zone content catalog unavailable: " + zoneContent.error() +
+            "; world visibility/shops disabled; proven login path remains active");
     } else {
-        worldSpawns_ = std::make_unique<Data::WorldSpawnCatalog>(
-            std::move(spawnCatalog).value());
-        Log("Hero spawn catalog loaded maps=" + std::to_string(worldSpawns_->mapCount()) +
-            " entities=" + std::to_string(worldSpawns_->spawnCount()) +
-            " unresolved=" + std::to_string(worldSpawns_->unresolvedNames().size()) +
-            " source=" + std::filesystem::absolute(config_.shnDataRoot).string());
-        for (const auto& name : worldSpawns_->unresolvedNames()) {
-            Log("Hero spawn unresolved MobInfo name=" + name + "; skipped for presentation");
-        }
-    }
-
-    auto ownership = Data::ZoneOwnershipCatalog::Load(
-        worldDataRoot / "Field.txt", "Fiesta", config_.zoneId);
-    if (!ownership.ok()) {
-        Log("Zone ownership catalog unavailable: " + ownership.error() +
-            "; map ownership checks disabled; retail 0x180F remains frozen");
-    } else {
-        zoneOwnership_ = std::make_unique<Data::ZoneOwnershipCatalog>(
-            std::move(ownership).value());
-        Log("Zone ownership catalog loaded zone=" + std::to_string(config_.zoneId) +
-            " base_maps=" + std::to_string(zoneOwnership_->maps().size()) +
-            " expanded_maps=" + std::to_string(zoneOwnership_->expandedMapNames().size()) +
+        zoneContent_ = std::make_unique<Data::ZoneContentCatalog>(
+            std::move(zoneContent).value());
+        Log("Zone content catalog loaded zone=" + std::to_string(config_.zoneId) +
+            " maps=" + std::to_string(zoneContent_->mapCount()) +
+            " populated_maps=" + std::to_string(zoneContent_->populatedMapCount()) +
+            " entities=" + std::to_string(zoneContent_->spawnCount()) +
+            " merchants=" + std::to_string(zoneContent_->commerceNpcCount()) +
+            " link_args=" + std::to_string(zoneContent_->linkArgumentCount()) +
+            " links=" + std::to_string(zoneContent_->linkCount()) +
             " source=" + (worldDataRoot / "Field.txt").string() +
             "; retail 0x180F advertisement unchanged");
-    }
-
-    auto commerce = Data::NpcCommerceCatalog::Load(std::filesystem::path(config_.shnDataRoot));
-    if (!commerce.ok()) {
-        Log("NPC commerce catalog unavailable: " + commerce.error() +
-            "; NPC dialogs remain available but server-backed shops are disabled");
-    } else {
-        npcCommerce_ = std::make_unique<Data::NpcCommerceCatalog>(
-            std::move(commerce).value());
-        Log("NPC commerce catalog loaded merchants=" + std::to_string(npcCommerce_->npcCount()) +
-            " entries=" + std::to_string(npcCommerce_->entryCount()) +
-            " unresolved=" + std::to_string(npcCommerce_->unresolvedCount()) +
-            " source=" + (std::filesystem::path(config_.shnDataRoot) / "NPCItemList").string());
     }
 
     std::vector<Protocol::TW2012::MidMapInfo> midMaps;
@@ -286,17 +264,19 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     " role=" + entity->spawn.npcRole +
                     " arg0=" + entity->spawn.npcRoleArg0);
 
-                if (entity->spawn.npcRole == "Gate" && worldSpawns_) {
-                    const auto links = worldSpawns_->linksForArgument(entity->spawn.npcRoleArg0);
+                if (entity->spawn.npcRole == "Gate" && zoneContent_) {
+                    const auto links = zoneContent_->linksForArgument(entity->spawn.npcRoleArg0);
                     Log("GATE LINK argument=" + entity->spawn.npcRoleArg0 +
                         " destinations=" + std::to_string(links.size()) +
-                        " execution=deferred-until-exact-WMS-link-contract");
+                        " execution=deferred-until-exact-map-change-contract");
                     for (std::size_t i = 0; i < links.size(); ++i) {
-                        const auto& link = links[i];
+                        const auto& destination = links[i];
+                        const auto& link = destination.link;
                         Log("GATE LINK destination=" + std::to_string(i + 1U) + '/' +
                             std::to_string(links.size()) +
                             " mapServer=" + link.mapServer +
                             " mapClient=" + link.mapClient +
+                            " sameZone=" + std::to_string(destination.sameZone ? 1 : 0) +
                             " x=" + std::to_string(link.x) +
                             " y=" + std::to_string(link.y) +
                             " dir=" + std::to_string(link.direction) +
@@ -359,14 +339,19 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                         " execution deferred; client dialog contract completed");
                     continue;
                 }
-                if (!npcCommerce_) {
+                if (!zoneContent_) {
                     Log("NPC SHOP unavailable for " + interaction.sourceName +
-                        ": commerce catalog is not loaded");
+                        ": Zone content catalog is not loaded");
                     continue;
                 }
 
-                const auto* commerceNpc = npcCommerce_->find(interaction.sourceName);
-                auto shop = BuildNpcMerchantMenuFrame(interaction, *npcCommerce_);
+                const auto* commerceNpc = zoneContent_->findCommerce(interaction.sourceName);
+                if (!commerceNpc) {
+                    Log("NPC SHOP unavailable for " + interaction.sourceName +
+                        ": no supported owned NPCItemList is loaded");
+                    continue;
+                }
+                auto shop = BuildNpcMerchantMenuFrame(interaction, *commerceNpc);
                 if (!shop.ok()) {
                     Log("NPC SHOP build failed name=" + interaction.sourceName +
                         " roleArg=" + interaction.roleArgument +
@@ -379,9 +364,9 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     continue;
                 }
 
-                const auto itemCount = commerceNpc ? commerceNpc->entryCount() : 0U;
-                const auto tableCount = commerceNpc ? commerceNpc->tables.size() : 0U;
-                const auto unresolved = commerceNpc ? commerceNpc->unresolved.size() : 0U;
+                const auto itemCount = commerceNpc->entryCount();
+                const auto tableCount = commerceNpc->tables.size();
+                const auto unresolved = commerceNpc->unresolved.size();
                 std::ostringstream shopTrace;
                 shopTrace << "SERVER TX opcode=0x" << std::hex << std::uppercase
                           << static_cast<unsigned>(shop.value().opcode) << ' '
@@ -399,8 +384,8 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
 
             if (frame.opcode == kMapLoginComplete.wire) {
                 if (worldPopulationSent) continue;
-                if (!worldSpawns_) {
-                    Log("WORLD VIS skipped: Hero spawn catalog unavailable");
+                if (!zoneContent_) {
+                    Log("WORLD VIS skipped: Zone content catalog unavailable");
                     worldPopulationSent = true;
                     continue;
                 }
@@ -408,8 +393,14 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     Log("WORLD VIS skipped: no completed MAP_LOGIN state");
                     continue;
                 }
+                if (!zoneContent_->ownsMap(activeMap)) {
+                    Log("WORLD VIS skipped: map=" + activeMap +
+                        " is not owned by zone=" + std::to_string(config_.zoneId));
+                    worldPopulationSent = true;
+                    continue;
+                }
 
-                const auto spawns = worldSpawns_->spawnsForMap(activeMap);
+                const auto spawns = zoneContent_->spawnsForMap(activeMap);
                 Log("WORLD VIS map=" + activeMap +
                     " entities=" + std::to_string(spawns.size()) +
                     " boundary=post-0x1803");
@@ -511,6 +502,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
             const auto& registration = transfer.value().registration;
             const auto& base = transfer.value().state.base;
             const auto& shape = transfer.value().state.shape;
+            const auto loginMap = FixedText(base.currentMap);
             Log("WMS 0x104C NC_CHAR_REGISTNUMBER_ACK userReg=" +
                 std::to_string(registration.userRegistrationNumber) +
                 " charReg=" + std::to_string(registration.characterRegistrationNumber));
@@ -520,7 +512,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
             Log("WMS 0x101F NC_CHAR_ZONE_BASE_CMD charid=" +
                 FixedText(base.characterId) +
                 " level=" + std::to_string(base.level) +
-                " map=" + FixedText(base.currentMap) +
+                " map=" + loginMap +
                 " x=" + std::to_string(base.x) +
                 " y=" + std::to_string(base.y) +
                 " dir=" + std::to_string(base.direction));
@@ -533,6 +525,14 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 " face=" + std::to_string(shape.faceShape));
             Log("WMS 0x101D NC_CHAR_ZONE_CHARDATA_ACK wldmanhandle=" +
                 std::to_string(transfer.value().worldManagerHandle));
+
+            if (zoneContent_ && !zoneContent_->ownsMap(loginMap)) {
+                Log("MAP_LOGIN map=" + loginMap +
+                    " is not owned by zone=" + std::to_string(config_.zoneId) +
+                    "; cross-zone handoff required; MAP_LOGIN_ACK not emitted");
+                connection->Close();
+                break;
+            }
 
             const auto bootstrapFrames = BuildRetailMapLoginBootstrapFrames(base, shape);
             bool bootstrapFailed = false;
@@ -588,7 +588,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 break;
             }
 
-            activeMap = FixedText(base.currentMap);
+            activeMap = loginMap;
             activePlayerHandle = playerHandle;
             worldPopulationSent = false;
             visibleEntities.clear();

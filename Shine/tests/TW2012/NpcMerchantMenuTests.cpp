@@ -30,9 +30,15 @@ int main() {
     CHECK(catalog.ok());
     if (!catalog.ok()) return FinishTests("TW2012NpcMerchantMenuTests");
 
+    const auto* rubi = catalog.value().find("RouSkillRubi");
+    const auto* julia = catalog.value().find("RouSoulMctJulia");
+    CHECK(rubi != nullptr);
+    CHECK(julia != nullptr);
+    if (!rubi || !julia) return FinishTests("TW2012NpcMerchantMenuTests");
+
     auto skill = BuildNpcMerchantMenuFrame(
         PendingNpcInteraction{0x0137U, 31U, "RouSkillRubi", "Merchant", "Skill"},
-        catalog.value());
+        *rubi);
     CHECK(skill.ok());
     if (skill.ok()) {
         CHECK(skill.value().opcode == 0x3C0AU);
@@ -47,18 +53,23 @@ int main() {
 
     auto item = BuildNpcMerchantMenuFrame(
         PendingNpcInteraction{0x0138U, 29U, "RouSoulMctJulia", "Merchant", "Item"},
-        catalog.value());
+        *julia);
     CHECK(item.ok());
     if (item.ok()) CHECK(item.value().opcode == 0x3C0BU);
 
     auto wrongRole = BuildNpcMerchantMenuFrame(
         PendingNpcInteraction{1U, 1U, "RouSkillRubi", "QuestNpc", "Skill"},
-        catalog.value());
+        *rubi);
     CHECK(!wrongRole.ok());
+
+    auto wrongNpc = BuildNpcMerchantMenuFrame(
+        PendingNpcInteraction{1U, 1U, "RouSkillRubi", "Merchant", "Skill"},
+        *julia);
+    CHECK(!wrongNpc.ok());
 
     auto unsupported = BuildNpcMerchantMenuFrame(
         PendingNpcInteraction{1U, 1U, "RouSkillRubi", "Merchant", "Unknown"},
-        catalog.value());
+        *rubi);
     CHECK(!unsupported.ok());
 
     return FinishTests("TW2012NpcMerchantMenuTests");

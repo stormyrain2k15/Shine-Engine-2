@@ -42,6 +42,7 @@ add_library(ShineTW2012Data STATIC
     src/TW2012/Data/NpcCommerceCatalog.cpp
     src/TW2012/Data/NpcDialogCatalog.cpp
     src/TW2012/Data/ZoneOwnershipCatalog.cpp
+    src/TW2012/Data/ZoneContentCatalog.cpp
 )
 target_link_libraries(ShineTW2012Data PUBLIC ShineCommon)
 target_include_directories(ShineTW2012Data PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")

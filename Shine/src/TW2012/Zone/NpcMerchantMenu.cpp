@@ -20,24 +20,22 @@ Result<Protocol::TW2012::NpcShopKind> ShopKind(std::string_view argument) {
 
 Result<Protocol::Frame> BuildNpcMerchantMenuFrame(
     const PendingNpcInteraction& interaction,
-    const Data::NpcCommerceCatalog& catalog) {
+    const Data::NpcCommerceNpc& npc) {
     if (interaction.role != "Merchant") {
         return Result<Protocol::Frame>::Failure(
             "TW2012 NPC role is not Merchant: " + interaction.role);
+    }
+    if (npc.name != interaction.sourceName) {
+        return Result<Protocol::Frame>::Failure(
+            "NPCItemList does not match retained NPC: " + interaction.sourceName);
     }
 
     auto kind = ShopKind(interaction.roleArgument);
     if (!kind.ok()) return Result<Protocol::Frame>::Failure(kind.error());
 
-    const auto* npc = catalog.find(interaction.sourceName);
-    if (!npc) {
-        return Result<Protocol::Frame>::Failure(
-            "NPCItemList is not loaded for " + interaction.sourceName);
-    }
-
     std::vector<Protocol::TW2012::NpcShopMenuEntry> entries;
-    entries.reserve(npc->entryCount());
-    for (const auto& table : npc->tables) {
+    entries.reserve(npc.entryCount());
+    for (const auto& table : npc.tables) {
         for (const auto& entry : table.entries) {
             entries.push_back(Protocol::TW2012::NpcShopMenuEntry{entry.slot, entry.itemId});
         }

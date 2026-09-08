@@ -9,6 +9,6 @@ namespace Shine::TW2012::Zone {
 
 [[nodiscard]] Result<Protocol::Frame> BuildNpcMerchantMenuFrame(
     const PendingNpcInteraction& interaction,
-    const Data::NpcCommerceCatalog& catalog);
+    const Data::NpcCommerceNpc& npc);
 
 }
