@@ -1,12 +1,15 @@
-                    const auto menu = BuildNpcMenuOpenFrame(entity->handle);
+                    // Retail CN2012 0x201C carries the MobInfo/NpcDialogData ID,
+                    // not the transient world-object handle used by 0x200A/0x2401.
+                    const auto menu = BuildNpcMenuOpenFrame(entity->spawn.mobId);
                     auto encoded = Protocol::EncodeFrame(menu);
                     if (!encoded.ok()) {
                         npcInteraction.Clear();
                         Log("NPC MENUOPEN frame encode failed: " + encoded.error());
                         continue;
                     }
-                    Log("SERVER TX opcode=0x201C NC_ACT_NPCMENUOPEN handle=" +
-                        std::to_string(entity->handle) + " payload=2");
+                    Log("SERVER TX opcode=0x201C NC_ACT_NPCMENUOPEN dialogId=" +
+                        std::to_string(entity->spawn.mobId) +
+                        " handle=" + std::to_string(entity->handle) + " payload=2");
                     connection->Send(encoded.value());
                 } else {
                     npcInteraction.Clear();
