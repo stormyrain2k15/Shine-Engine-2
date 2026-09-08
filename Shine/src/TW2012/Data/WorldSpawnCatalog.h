@@ -19,6 +19,13 @@ enum class WorldVisualSpawnKind : std::uint8_t {
     Npc,
 };
 
+struct MobPresentationInfo {
+    std::uint16_t id{};
+    std::uint8_t level{};
+    std::uint32_t maxHp{};
+    std::uint32_t maxSp{};
+};
+
 struct WorldVisualSpawn {
     std::string sourceName;
     std::uint16_t mobId{};
@@ -27,6 +34,12 @@ struct WorldVisualSpawn {
     std::uint32_t y{};
     std::int32_t sourceDirection{};
     WorldVisualSpawnKind kind{WorldVisualSpawnKind::Mob};
+    std::uint8_t level{};
+    std::uint32_t maxHp{};
+    std::uint32_t maxSp{};
+    bool npcMenu{};
+    std::string npcRole;
+    std::string npcRoleArg0;
 };
 
 class WorldSpawnCatalog {
@@ -35,12 +48,15 @@ public:
         const std::filesystem::path& heroRoot);
 
     [[nodiscard]] static Result<WorldSpawnCatalog> BuildForTesting(
-        const std::unordered_map<std::string, std::uint16_t>& mobIds,
+        const std::unordered_map<std::string, MobPresentationInfo>& mobInfo,
         std::vector<MapSpawnDefinition> maps,
-        std::vector<NpcSpawnDefinition> npcs);
+        std::vector<NpcSpawnDefinition> npcs,
+        std::vector<NpcLinkDefinition> links);
 
     [[nodiscard]] std::span<const WorldVisualSpawn> spawnsForMap(
         std::string_view mapName) const noexcept;
+    [[nodiscard]] std::span<const NpcLinkDefinition> linksForArgument(
+        std::string_view argument) const noexcept;
     [[nodiscard]] const std::vector<std::string>& unresolvedNames() const noexcept {
         return unresolvedNames_;
     }
@@ -49,6 +65,7 @@ public:
 
 private:
     std::unordered_map<std::string, std::vector<WorldVisualSpawn>> byMap_;
+    std::unordered_map<std::string, std::vector<NpcLinkDefinition>> linksByArgument_;
     std::vector<std::string> unresolvedNames_;
     std::size_t spawnCount_{};
 };

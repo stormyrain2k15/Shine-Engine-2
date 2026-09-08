@@ -51,6 +51,18 @@ struct NpcSpawnDefinition {
     std::string roleArg0;
 };
 
+struct NpcLinkDefinition {
+    std::string argument;
+    std::string mapServer;
+    std::string mapClient;
+    std::uint32_t x{};
+    std::uint32_t y{};
+    std::int16_t direction{};
+    std::uint16_t levelFrom{};
+    std::uint16_t levelTo{};
+    bool party{};
+};
+
 [[nodiscard]] Result<MapSpawnDefinition> BuildMapSpawnDefinition(
     std::string mapName,
     std::string sourcePath,
@@ -60,6 +72,9 @@ struct NpcSpawnDefinition {
     const std::filesystem::path& root);
 
 [[nodiscard]] Result<std::vector<NpcSpawnDefinition>> BuildNpcSpawns(
+    const WorldTextDocument& document);
+
+[[nodiscard]] Result<std::vector<NpcLinkDefinition>> BuildNpcLinks(
     const WorldTextDocument& document);
 
 }

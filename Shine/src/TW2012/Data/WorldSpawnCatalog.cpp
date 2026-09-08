@@ -4,6 +4,7 @@
 #include "TW2012/Data/WorldText.h"
 
 #include <algorithm>
+#include <limits>
 #include <unordered_set>
 
 namespace Shine::TW2012::Data {
@@ -25,36 +26,77 @@ const MobRegenGroupDefinition* FindGroup(
     return nullptr;
 }
 
-Result<std::unordered_map<std::string, std::uint16_t>> LoadMobIds(
+Result<std::unordered_map<std::string, MobPresentationInfo>> LoadMobPresentationInfo(
     const std::filesystem::path& heroRoot) {
-    auto table = LoadShnTable(heroRoot / "MobInfo.shn");
-    if (!table.ok()) {
-        return Result<std::unordered_map<std::string, std::uint16_t>>::Failure(table.error());
+    auto client = LoadShnTable(heroRoot / "MobInfo.shn");
+    if (!client.ok()) {
+        return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(client.error());
+    }
+    auto server = LoadShnTable(heroRoot / "MobInfoServer.shn");
+    if (!server.ok()) {
+        return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(server.error());
     }
 
-    std::unordered_map<std::string, std::uint16_t> ids;
-    ids.reserve(table.value().rows().size());
-    for (std::size_t row = 0; row < table.value().rows().size(); ++row) {
-        auto id = table.value().unsignedAt(row, "ID");
-        auto name = table.value().stringAt(row, "InxName");
-        if (!id.ok() || !name.ok()) {
-            return Result<std::unordered_map<std::string, std::uint16_t>>::Failure(
-                "MobInfo.shn row " + std::to_string(row) + " missing ID/InxName");
+    std::unordered_map<std::string, std::uint32_t> maxSpByName;
+    maxSpByName.reserve(server.value().rows().size());
+    for (std::size_t row = 0; row < server.value().rows().size(); ++row) {
+        auto name = server.value().stringAt(row, "InxName");
+        auto maxSp = server.value().unsignedAt(row, "MaxSP");
+        if (!name.ok() || !maxSp.ok()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
+                "MobInfoServer.shn row " + std::to_string(row) + " missing InxName/MaxSP");
         }
-        if (id.value() > 0xFFFFU) {
-            return Result<std::unordered_map<std::string, std::uint16_t>>::Failure(
+        if (maxSp.value() > std::numeric_limits<std::uint32_t>::max()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
+                "MobInfoServer.shn row " + std::to_string(row) + " MaxSP exceeds uint32");
+        }
+        maxSpByName.emplace(std::string(name.value()), static_cast<std::uint32_t>(maxSp.value()));
+    }
+
+    std::unordered_map<std::string, MobPresentationInfo> info;
+    info.reserve(client.value().rows().size());
+    for (std::size_t row = 0; row < client.value().rows().size(); ++row) {
+        auto id = client.value().unsignedAt(row, "ID");
+        auto name = client.value().stringAt(row, "InxName");
+        auto level = client.value().unsignedAt(row, "Level");
+        auto maxHp = client.value().unsignedAt(row, "MaxHP");
+        if (!id.ok() || !name.ok() || !level.ok() || !maxHp.ok()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
+                "MobInfo.shn row " + std::to_string(row) + " missing ID/InxName/Level/MaxHP");
+        }
+        if (id.value() > std::numeric_limits<std::uint16_t>::max()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
                 "MobInfo.shn row " + std::to_string(row) + " ID exceeds uint16");
         }
-        ids.emplace(std::string(name.value()), static_cast<std::uint16_t>(id.value()));
+        if (level.value() > std::numeric_limits<std::uint8_t>::max()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
+                "MobInfo.shn row " + std::to_string(row) + " Level exceeds uint8");
+        }
+        if (maxHp.value() > std::numeric_limits<std::uint32_t>::max()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
+                "MobInfo.shn row " + std::to_string(row) + " MaxHP exceeds uint32");
+        }
+
+        const auto maxSp = maxSpByName.find(std::string(name.value()));
+        if (maxSp == maxSpByName.end()) {
+            return Result<std::unordered_map<std::string, MobPresentationInfo>>::Failure(
+                "MobInfoServer.shn missing InxName: " + std::string(name.value()));
+        }
+        info.emplace(std::string(name.value()), MobPresentationInfo{
+            static_cast<std::uint16_t>(id.value()),
+            static_cast<std::uint8_t>(level.value()),
+            static_cast<std::uint32_t>(maxHp.value()),
+            maxSp->second,
+        });
     }
-    return Result<std::unordered_map<std::string, std::uint16_t>>::Success(std::move(ids));
+    return Result<std::unordered_map<std::string, MobPresentationInfo>>::Success(std::move(info));
 }
 
 }
 
 Result<WorldSpawnCatalog> WorldSpawnCatalog::Load(const std::filesystem::path& heroRoot) {
-    auto mobIds = LoadMobIds(heroRoot);
-    if (!mobIds.ok()) return Result<WorldSpawnCatalog>::Failure(mobIds.error());
+    auto mobInfo = LoadMobPresentationInfo(heroRoot);
+    if (!mobInfo.ok()) return Result<WorldSpawnCatalog>::Failure(mobInfo.error());
 
     auto maps = LoadMobRegenDirectory(heroRoot / "MobRegen");
     if (!maps.ok()) return Result<WorldSpawnCatalog>::Failure(maps.error());
@@ -63,14 +105,18 @@ Result<WorldSpawnCatalog> WorldSpawnCatalog::Load(const std::filesystem::path& h
     if (!npcDoc.ok()) return Result<WorldSpawnCatalog>::Failure(npcDoc.error());
     auto npcs = BuildNpcSpawns(npcDoc.value());
     if (!npcs.ok()) return Result<WorldSpawnCatalog>::Failure(npcs.error());
+    auto links = BuildNpcLinks(npcDoc.value());
+    if (!links.ok()) return Result<WorldSpawnCatalog>::Failure(links.error());
 
-    return BuildForTesting(mobIds.value(), std::move(maps).value(), std::move(npcs).value());
+    return BuildForTesting(
+        mobInfo.value(), std::move(maps).value(), std::move(npcs).value(), std::move(links).value());
 }
 
 Result<WorldSpawnCatalog> WorldSpawnCatalog::BuildForTesting(
-    const std::unordered_map<std::string, std::uint16_t>& mobIds,
+    const std::unordered_map<std::string, MobPresentationInfo>& mobInfo,
     std::vector<MapSpawnDefinition> maps,
-    std::vector<NpcSpawnDefinition> npcs) {
+    std::vector<NpcSpawnDefinition> npcs,
+    std::vector<NpcLinkDefinition> links) {
     WorldSpawnCatalog catalog;
     std::unordered_set<std::string> unresolvedSeen;
 
@@ -80,8 +126,8 @@ Result<WorldSpawnCatalog> WorldSpawnCatalog::BuildForTesting(
             const auto* group = FindGroup(map, mob.regenIndex);
             if (!group) continue;
 
-            const auto id = mobIds.find(mob.mobIndex);
-            if (id == mobIds.end()) {
+            const auto info = mobInfo.find(mob.mobIndex);
+            if (info == mobInfo.end()) {
                 AddUnresolved(mob.mobIndex, catalog.unresolvedNames_, unresolvedSeen);
                 continue;
             }
@@ -89,12 +135,15 @@ Result<WorldSpawnCatalog> WorldSpawnCatalog::BuildForTesting(
             for (std::uint32_t i = 0; i < mob.mobNum; ++i) {
                 output.push_back(WorldVisualSpawn{
                     mob.mobIndex,
-                    id->second,
+                    info->second.id,
                     map.mapName,
                     group->centerX,
                     group->centerY,
                     group->rangeDegree,
                     WorldVisualSpawnKind::Mob,
+                    info->second.level,
+                    info->second.maxHp,
+                    info->second.maxSp,
                 });
                 ++catalog.spawnCount_;
             }
@@ -102,21 +151,31 @@ Result<WorldSpawnCatalog> WorldSpawnCatalog::BuildForTesting(
     }
 
     for (const auto& npc : npcs) {
-        const auto id = mobIds.find(npc.mobName);
-        if (id == mobIds.end()) {
+        const auto info = mobInfo.find(npc.mobName);
+        if (info == mobInfo.end()) {
             AddUnresolved(npc.mobName, catalog.unresolvedNames_, unresolvedSeen);
             continue;
         }
         catalog.byMap_[npc.mapName].push_back(WorldVisualSpawn{
             npc.mobName,
-            id->second,
+            info->second.id,
             npc.mapName,
             npc.x,
             npc.y,
             npc.direction,
             WorldVisualSpawnKind::Npc,
+            info->second.level,
+            info->second.maxHp,
+            info->second.maxSp,
+            npc.npcMenu,
+            npc.role,
+            npc.roleArg0,
         });
         ++catalog.spawnCount_;
+    }
+
+    for (auto& link : links) {
+        catalog.linksByArgument_[link.argument].push_back(std::move(link));
     }
 
     std::sort(catalog.unresolvedNames_.begin(), catalog.unresolvedNames_.end());
@@ -127,6 +186,13 @@ std::span<const WorldVisualSpawn> WorldSpawnCatalog::spawnsForMap(
     std::string_view mapName) const noexcept {
     const auto found = byMap_.find(std::string(mapName));
     if (found == byMap_.end()) return {};
+    return found->second;
+}
+
+std::span<const NpcLinkDefinition> WorldSpawnCatalog::linksForArgument(
+    std::string_view argument) const noexcept {
+    const auto found = linksByArgument_.find(std::string(argument));
+    if (found == linksByArgument_.end()) return {};
     return found->second;
 }
 

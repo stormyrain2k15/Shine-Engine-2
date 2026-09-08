@@ -55,6 +55,16 @@ Result<std::uint8_t> ParseU8(std::string_view text, std::string_view field, std:
     return Result<std::uint8_t>::Success(static_cast<std::uint8_t>(parsed.value()));
 }
 
+Result<std::uint16_t> ParseU16(std::string_view text, std::string_view field, std::size_t line) {
+    auto parsed = ParseU32(text, field, line);
+    if (!parsed.ok()) return Result<std::uint16_t>::Failure(parsed.error());
+    if (parsed.value() > std::numeric_limits<std::uint16_t>::max()) {
+        return Result<std::uint16_t>::Failure(
+            "World text line " + std::to_string(line) + " value exceeds uint16 in " + std::string(field));
+    }
+    return Result<std::uint16_t>::Success(static_cast<std::uint16_t>(parsed.value()));
+}
+
 Result<std::int16_t> ParseI16(std::string_view text, std::string_view field, std::size_t line) {
     auto parsed = ParseI32(text, field, line);
     if (!parsed.ok()) return Result<std::int16_t>::Failure(parsed.error());
@@ -306,6 +316,57 @@ Result<std::vector<NpcSpawnDefinition>> BuildNpcSpawns(const WorldTextDocument& 
     }
 
     return Result<std::vector<NpcSpawnDefinition>>::Success(std::move(result));
+}
+
+Result<std::vector<NpcLinkDefinition>> BuildNpcLinks(const WorldTextDocument& document) {
+    const auto* table = document.findTable("LinkTable");
+    if (!table) {
+        return Result<std::vector<NpcLinkDefinition>>::Failure("NPC.txt does not contain LinkTable");
+    }
+
+    std::vector<NpcLinkDefinition> result;
+    result.reserve(table->rows.size());
+    for (const auto& row : table->rows) {
+        auto argument = Cell(*table, row, "argument");
+        auto mapServer = Cell(*table, row, "MapServer");
+        auto mapClient = Cell(*table, row, "MapClient");
+        auto xText = Cell(*table, row, "Coord-X");
+        auto yText = Cell(*table, row, "Coord-Y");
+        auto directionText = Cell(*table, row, "Direct");
+        auto levelFromText = Cell(*table, row, "LevelFrom");
+        auto levelToText = Cell(*table, row, "LevelTo");
+        auto partyText = Cell(*table, row, "Party");
+        if (!argument.ok() || !mapServer.ok() || !mapClient.ok() || !xText.ok() || !yText.ok() ||
+            !directionText.ok() || !levelFromText.ok() || !levelToText.ok() || !partyText.ok()) {
+            return Result<std::vector<NpcLinkDefinition>>::Failure(
+                "NPC.txt line " + std::to_string(row.line) + " is missing a LinkTable column");
+        }
+
+        auto x = ParseU32(xText.value(), "Coord-X", row.line);
+        auto y = ParseU32(yText.value(), "Coord-Y", row.line);
+        auto direction = ParseI16(directionText.value(), "Direct", row.line);
+        auto levelFrom = ParseU16(levelFromText.value(), "LevelFrom", row.line);
+        auto levelTo = ParseU16(levelToText.value(), "LevelTo", row.line);
+        auto party = ParseU8(partyText.value(), "Party", row.line);
+        if (!x.ok() || !y.ok() || !direction.ok() || !levelFrom.ok() || !levelTo.ok() || !party.ok()) {
+            return Result<std::vector<NpcLinkDefinition>>::Failure(
+                "NPC.txt line " + std::to_string(row.line) + " has an invalid LinkTable value");
+        }
+
+        result.push_back(NpcLinkDefinition{
+            std::string(argument.value()),
+            std::string(mapServer.value()),
+            std::string(mapClient.value()),
+            x.value(),
+            y.value(),
+            direction.value(),
+            levelFrom.value(),
+            levelTo.value(),
+            party.value() != 0,
+        });
+    }
+
+    return Result<std::vector<NpcLinkDefinition>>::Success(std::move(result));
 }
 
 }
