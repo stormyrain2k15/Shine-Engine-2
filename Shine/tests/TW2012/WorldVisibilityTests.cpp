@@ -27,6 +27,23 @@ std::uint32_t ReadU32(ByteView input, std::size_t offset) {
         (static_cast<std::uint32_t>(input[offset + 3]) << 24U);
 }
 
+GateLinkCandidate GateLink(
+    std::string map,
+    std::uint32_t x,
+    std::uint32_t y,
+    bool party = true) {
+    NpcLinkDefinition link;
+    link.argument = "GateRou";
+    link.mapServer = map;
+    link.mapClient = map;
+    link.x = x;
+    link.y = y;
+    link.levelFrom = 1U;
+    link.levelTo = 120U;
+    link.party = party;
+    return GateLinkCandidate{std::move(link), true};
+}
+
 }
 
 int main() {
@@ -126,6 +143,84 @@ int main() {
         CHECK(oversized.value().frames[0].payload[0] == 30U);
         CHECK(oversized.value().frames[1].payload[0] == 3U);
     }
+
+    // Captured successful Zone-0 &linkto transitions prove NC_MAP_LINKSAME_CMD as:
+    // u16 MapInfo.ID + u32 X + u32 Y. These are the exact Rou/RouN/Bera values.
+    auto gateMaps = GateMapCatalog::BuildForTesting({
+        {0U, "Rou", "Roumen", 5323U, 4501U},
+        {96U, "Bera", "Bera", 6532U, 1529U},
+        {123U, "RouN", "Roumen", 6445U, 8630U},
+    });
+    CHECK(gateMaps.ok());
+    if (gateMaps.ok()) {
+        auto rouN = BuildGateLinkSameFrame(GateLink("RouN", 6445U, 8630U), gateMaps.value());
+        CHECK(rouN.ok());
+        if (rouN.ok()) {
+            CHECK(rouN.value().opcode == 0x1809U);
+            CHECK(rouN.value().payload == ByteVector({
+                0x7BU, 0x00U, 0x2DU, 0x19U, 0x00U,
+                0x00U, 0xB6U, 0x21U, 0x00U, 0x00U}));
+        }
+        auto rou = BuildGateLinkSameFrame(GateLink("Rou", 5323U, 4501U), gateMaps.value());
+        CHECK(rou.ok());
+        if (rou.ok()) {
+            CHECK(rou.value().payload == ByteVector({
+                0x00U, 0x00U, 0xCBU, 0x14U, 0x00U,
+                0x00U, 0x95U, 0x11U, 0x00U, 0x00U}));
+        }
+        auto bera = BuildGateLinkSameFrame(GateLink("Bera", 6532U, 1529U), gateMaps.value());
+        CHECK(bera.ok());
+        if (bera.ok()) {
+            CHECK(bera.value().payload == ByteVector({
+                0x60U, 0x00U, 0x84U, 0x19U, 0x00U,
+                0x00U, 0xF9U, 0x05U, 0x00U, 0x00U}));
+        }
+
+        GateUiStrings strings{"Move to %s?", "Yes", "No"};
+        // Retail Roumen ordinary Gate rows carry LinkTable Party=1. Instance/expedition
+        // behavior is selected by the distinct NPC role/family, not this byte alone.
+        std::vector<GateLinkCandidate> singleLinks{GateLink("RouN", 6000U, 8000U, true)};
+        auto single = BuildGatePrompt(
+            0x1234U, 6473U, 10507U, 50U, singleLinks, gateMaps.value(), strings);
+        CHECK(single.ok());
+        if (single.ok()) {
+            CHECK(single.value().kind == GatePromptKind::SingleConfirm);
+            CHECK(single.value().frame.opcode == 0x3C01U);
+            CHECK(single.value().frame.payload.size() == 208U);
+            auto yes = ResolveGateServerMenuAck(single.value(), ByteVector{0U});
+            CHECK(yes.ok());
+            if (yes.ok()) CHECK(yes.value().has_value());
+            auto no = ResolveGateServerMenuAck(single.value(), ByteVector{1U});
+            CHECK(no.ok());
+            if (no.ok()) CHECK(!no.value().has_value());
+        }
+
+        std::vector<GateLinkCandidate> multiLinks{
+            GateLink("Rou", 1U, 2U), GateLink("Bera", 3U, 4U)};
+        auto multi = BuildGatePrompt(
+            0x1234U, 6473U, 10507U, 50U, multiLinks, gateMaps.value(), strings);
+        CHECK(multi.ok());
+        if (multi.ok()) {
+            CHECK(multi.value().kind == GatePromptKind::MultiSelect);
+            CHECK(multi.value().frame.opcode == 0x181FU);
+            CHECK(multi.value().frame.payload.size() == 73U);
+            ByteVector selected(12U, 0U);
+            selected[0] = 'B';
+            selected[1] = 'e';
+            selected[2] = 'r';
+            selected[3] = 'a';
+            auto result = ResolveGateMultiLinkSelection(multi.value(), selected);
+            CHECK(result.ok());
+            if (result.ok()) {
+                CHECK(result.value().ack.opcode == 0x1820U);
+                CHECK(result.value().ack.payload == ByteVector({0x28U, 0x20U}));
+                CHECK(result.value().destination.has_value());
+            }
+        }
+    }
+
+    CHECK(ValidateMapLoginComplete(ByteVector(32U, 0U)).ok());
+    CHECK(!ValidateMapLoginComplete(ByteVector(31U, 0U)).ok());
 
     return FinishTests("TW2012WorldVisibilityTests");
 }

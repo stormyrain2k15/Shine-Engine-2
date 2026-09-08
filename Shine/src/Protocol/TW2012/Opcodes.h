@@ -61,6 +61,9 @@ inline constexpr OpcodeDef kMapLoginRequest         = Define(0x0601);
 inline constexpr OpcodeDef kMapLoginAck             = Define(0x0602);
 inline constexpr OpcodeDef kMapLoginComplete        = Define(0x0603);
 inline constexpr OpcodeDef kMapLoginFailAck         = Define(0x0604);
+inline constexpr OpcodeDef kMapLinkSame             = Define(0x0609); // wire 0x1809
+inline constexpr OpcodeDef kMapMultiLink            = Define(0x061F); // wire 0x181F, server list/client selection
+inline constexpr OpcodeDef kMapMultiLinkSelectAck   = Define(0x0620); // wire 0x1820
 inline constexpr OpcodeDef kBriefInfoRegenMob       = Define(0x0708);
 inline constexpr OpcodeDef kBriefInfoMob            = Define(0x0709);
 
@@ -71,6 +74,10 @@ inline constexpr OpcodeDef kNpcMenuOpen             = Define(0x081C); // wire 0x
 inline constexpr OpcodeDef kNpcMenuOpenAck          = Define(0x081D); // wire 0x201D, client -> server
 inline constexpr OpcodeDef kBattleTargetRequest     = Define(0x0901); // wire 0x2401
 inline constexpr OpcodeDef kBattleTargetInfo        = Define(0x0902); // wire 0x2402
+
+// Generic server-menu UI used by ordinary Gate confirmation prompts.
+inline constexpr OpcodeDef kMenuServerMenuRequest   = Define(0x0F01); // wire 0x3C01, server -> client
+inline constexpr OpcodeDef kMenuServerMenuAck       = Define(0x0F02); // wire 0x3C02, client -> server
 
 // CN2012 PROTO_NC_MENU_SHOPOPENTABLE_CMD variants. These carry the
 // NPCItemList-derived slot/item table used by the SweetAlliance shop UI.
