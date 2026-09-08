@@ -30,6 +30,8 @@ jobs:
             Shine/tests/TW2012/WorldVisibilityTests.cpp \
             Shine/src/TW2012/Zone/WorldVisibility.cpp \
             Shine/src/TW2012/Zone/WorldInteraction.cpp \
+            Shine/src/TW2012/Data/WorldText.cpp \
+            Shine/src/TW2012/Data/ShnTable.cpp \
             Shine/src/Protocol/TW2012/BriefInfoPackets.cpp \
             -o /tmp/tw2012-world-visibility
           /tmp/tw2012-world-visibility
