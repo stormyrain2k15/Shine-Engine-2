@@ -52,6 +52,14 @@ int main() {
         CHECK(ReadU16(visibility.value().frames[0].payload, 1U) == 0x0101U);
         CHECK(ReadU16(visibility.value().frames[0].payload, 1U + kBriefInfoRegenMobSize) == 0x0102U);
 
+        // Runtime interaction must retain the exact handle-to-source mapping used on the wire.
+        CHECK(visibility.value().entities.size() == 33U);
+        CHECK(visibility.value().entities[0].handle == 0x0101U);
+        CHECK(visibility.value().entities[0].spawn.sourceName == "Spawn0");
+        CHECK(visibility.value().entities[0].spawn.mobId == 100U);
+        CHECK(visibility.value().entities[32].handle == 0x0121U);
+        CHECK(visibility.value().entities[32].spawn.kind == WorldVisualSpawnKind::Npc);
+
         // Exact CN2012 initial mob regeneration uses mode=0 and flagstate=0.
         const auto& payload = visibility.value().frames[0].payload;
         CHECK(payload[1U + 2U] == 0U);   // mode
