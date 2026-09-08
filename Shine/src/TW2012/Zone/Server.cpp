@@ -11,6 +11,7 @@
 #include "TW2012/Zone/MidMapCatalog.h"
 #include "TW2012/Zone/PlayerSession.h"
 #include "TW2012/Zone/ShnFileChecksum.h"
+#include "TW2012/Zone/WorldInteraction.h"
 #include "TW2012/Zone/WorldVisibility.h"
 
 #include <array>
@@ -130,6 +131,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
     std::string activeMap;
     std::uint16_t activePlayerHandle{};
     bool worldPopulationSent = false;
+    std::vector<VisibleWorldEntity> visibleEntities;
     Log("player connected; sending SEED_ACK");
 
     auto started = session.Start();
@@ -187,6 +189,111 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                        << " payload=" << std::dec << frame.payload.size();
             Log(opcodeText.str());
 
+            if (frame.opcode == kBattleTargetRequest.wire) {
+                auto handle = ParseWorldObjectHandle(frame.payload);
+                if (!handle.ok()) {
+                    Log("WORLD TARGET invalid 0x2401 payload: " + handle.error());
+                    continue;
+                }
+
+                const auto* entity = FindVisibleWorldEntity(visibleEntities, handle.value());
+                if (!entity) {
+                    Log("WORLD TARGET handle=" + std::to_string(handle.value()) +
+                        " not found in current visible entity set");
+                    continue;
+                }
+
+                auto target = BuildTargetInfoFrame(*entity);
+                if (!target.ok()) {
+                    Log("WORLD TARGET build failed: " + target.error());
+                    continue;
+                }
+                auto encoded = Protocol::EncodeFrame(target.value());
+                if (!encoded.ok()) {
+                    Log("WORLD TARGET frame encode failed: " + encoded.error());
+                    continue;
+                }
+
+                Log("SERVER TX opcode=0x2402 NC_BAT_TARGETINFO_CMD handle=" +
+                    std::to_string(entity->handle) +
+                    " name=" + entity->spawn.sourceName +
+                    " hp=" + std::to_string(entity->spawn.maxHp) +
+                    " sp=" + std::to_string(entity->spawn.maxSp) +
+                    " payload=22");
+                connection->Send(encoded.value());
+                continue;
+            }
+
+            if (frame.opcode == kNpcClick.wire) {
+                auto handle = ParseWorldObjectHandle(frame.payload);
+                if (!handle.ok()) {
+                    Log("NPC INTERACT invalid 0x200A payload: " + handle.error());
+                    continue;
+                }
+
+                const auto* entity = FindVisibleWorldEntity(visibleEntities, handle.value());
+                if (!entity) {
+                    Log("NPC INTERACT handle=" + std::to_string(handle.value()) +
+                        " not found in current visible entity set");
+                    continue;
+                }
+                if (entity->spawn.kind != Data::WorldVisualSpawnKind::Npc) {
+                    Log("NPC INTERACT handle=" + std::to_string(handle.value()) +
+                        " name=" + entity->spawn.sourceName + " ignored: entity is not ShineNPC");
+                    continue;
+                }
+
+                Log("NPC INTERACT handle=" + std::to_string(entity->handle) +
+                    " name=" + entity->spawn.sourceName +
+                    " menu=" + std::to_string(entity->spawn.npcMenu ? 1 : 0) +
+                    " role=" + entity->spawn.npcRole +
+                    " arg0=" + entity->spawn.npcRoleArg0);
+
+                if (entity->spawn.npcRole == "Gate" && worldSpawns_) {
+                    const auto links = worldSpawns_->linksForArgument(entity->spawn.npcRoleArg0);
+                    Log("GATE LINK argument=" + entity->spawn.npcRoleArg0 +
+                        " destinations=" + std::to_string(links.size()) +
+                        " execution=deferred-until-exact-WMS-link-contract");
+                    for (std::size_t i = 0; i < links.size(); ++i) {
+                        const auto& link = links[i];
+                        Log("GATE LINK destination=" + std::to_string(i + 1U) + '/' +
+                            std::to_string(links.size()) +
+                            " mapServer=" + link.mapServer +
+                            " mapClient=" + link.mapClient +
+                            " x=" + std::to_string(link.x) +
+                            " y=" + std::to_string(link.y) +
+                            " dir=" + std::to_string(link.direction) +
+                            " level=" + std::to_string(link.levelFrom) + '-' +
+                            std::to_string(link.levelTo) +
+                            " party=" + std::to_string(link.party ? 1 : 0));
+                    }
+                }
+
+                if (entity->spawn.npcMenu) {
+                    const auto menu = BuildNpcMenuOpenFrame(entity->handle);
+                    auto encoded = Protocol::EncodeFrame(menu);
+                    if (!encoded.ok()) {
+                        Log("NPC MENUOPEN frame encode failed: " + encoded.error());
+                        continue;
+                    }
+                    Log("SERVER TX opcode=0x201C NC_ACT_NPCMENUOPEN handle=" +
+                        std::to_string(entity->handle) + " payload=2");
+                    connection->Send(encoded.value());
+                } else {
+                    Log("NPC ROLE direct role=" + entity->spawn.npcRole +
+                        " arg0=" + entity->spawn.npcRoleArg0 +
+                        " execution deferred; source semantics retained");
+                }
+                continue;
+            }
+
+            if (frame.opcode == kNpcMenuOpenAck.wire) {
+                Log("NPC MENU ACK 0x201D observed payload=" +
+                    std::to_string(frame.payload.size()) +
+                    "; exact ACK body/role continuation not assumed");
+                continue;
+            }
+
             if (frame.opcode == kMapLoginComplete.wire) {
                 if (worldPopulationSent) continue;
                 if (!worldSpawns_) {
@@ -234,10 +341,12 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                     }
                 }
                 if (!sendFailed) {
+                    visibleEntities = visibility.value().entities;
                     worldPopulationSent = true;
                     Log("WORLD VIS complete map=" + activeMap +
                         " entities=" + std::to_string(visibility.value().entityCount) +
-                        " batches=" + std::to_string(visibility.value().frames.size()));
+                        " batches=" + std::to_string(visibility.value().frames.size()) +
+                        " interactive_handles=" + std::to_string(visibleEntities.size()));
                 }
                 continue;
             }
@@ -379,6 +488,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
             activeMap = FixedText(base.currentMap);
             activePlayerHandle = playerHandle;
             worldPopulationSent = false;
+            visibleEntities.clear();
             Log("SERVER TX 0x1802 NC_MAP_LOGIN_ACK charhandle=" +
                 std::to_string(playerHandle) +
                 " payload=238 x=" + std::to_string(base.x) +
