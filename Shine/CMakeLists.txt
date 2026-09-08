@@ -23,6 +23,7 @@ add_library(ShineProtocol STATIC
     src/Protocol/TW2012/AvatarPackets.cpp
     src/Protocol/TW2012/ZonePackets.cpp
     src/Protocol/TW2012/BriefInfoPackets.cpp
+    src/Protocol/TW2012/NpcMenuPackets.cpp
     src/Protocol/TW2012/ZoneS2SPackets.cpp
     src/Protocol/TW2012/S2SPackets.cpp
     src/Protocol/TW2012/S2SCaptureTrace.cpp
@@ -38,6 +39,9 @@ add_library(ShineTW2012Data STATIC
     src/TW2012/Data/WorldText.cpp
     src/TW2012/Data/SpawnData.cpp
     src/TW2012/Data/WorldSpawnCatalog.cpp
+    src/TW2012/Data/NpcCommerceCatalog.cpp
+    src/TW2012/Data/NpcDialogCatalog.cpp
+    src/TW2012/Data/ZoneOwnershipCatalog.cpp
 )
 target_link_libraries(ShineTW2012Data PUBLIC ShineCommon)
 target_include_directories(ShineTW2012Data PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -96,6 +100,8 @@ add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/MapLoginParameterData.cpp
     src/TW2012/Zone/MidBootstrapSession.cpp
     src/TW2012/Zone/MidMapCatalog.cpp
+    src/TW2012/Zone/NpcInteractionState.cpp
+    src/TW2012/Zone/NpcMerchantMenu.cpp
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
     src/TW2012/Zone/WorldInteraction.cpp

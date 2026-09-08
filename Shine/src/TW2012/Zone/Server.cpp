@@ -9,6 +9,8 @@
 #include "Protocol/TW2012/ZoneS2SPackets.h"
 #include "TW2012/Zone/MapLoginParameterData.h"
 #include "TW2012/Zone/MidMapCatalog.h"
+#include "TW2012/Zone/NpcInteractionState.h"
+#include "TW2012/Zone/NpcMerchantMenu.h"
 #include "TW2012/Zone/PlayerSession.h"
 #include "TW2012/Zone/ShnFileChecksum.h"
 #include "TW2012/Zone/WorldInteraction.h"
@@ -44,6 +46,12 @@ std::filesystem::path ResolveWorldDataRoot(const Config& config) {
     const auto packaged = std::filesystem::current_path() / "World";
     if (std::filesystem::exists(packaged / "ChrCommon.txt")) return packaged;
     return serverLayout;
+}
+
+const char* ShopPacketName(std::string_view argument) {
+    if (argument == "Weapon") return "NC_MENU_SHOPOPENTABLE_WEAPON_CMD";
+    if (argument == "Skill") return "NC_MENU_SHOPOPENTABLE_SKILL_CMD";
+    return "NC_MENU_SHOPOPENTABLE_ITEM_CMD";
 }
 
 }
@@ -95,6 +103,34 @@ void Server::Run() {
         }
     }
 
+    auto ownership = Data::ZoneOwnershipCatalog::Load(
+        worldDataRoot / "Field.txt", "Fiesta", config_.zoneId);
+    if (!ownership.ok()) {
+        Log("Zone ownership catalog unavailable: " + ownership.error() +
+            "; map ownership checks disabled; retail 0x180F remains frozen");
+    } else {
+        zoneOwnership_ = std::make_unique<Data::ZoneOwnershipCatalog>(
+            std::move(ownership).value());
+        Log("Zone ownership catalog loaded zone=" + std::to_string(config_.zoneId) +
+            " base_maps=" + std::to_string(zoneOwnership_->maps().size()) +
+            " expanded_maps=" + std::to_string(zoneOwnership_->expandedMapNames().size()) +
+            " source=" + (worldDataRoot / "Field.txt").string() +
+            "; retail 0x180F advertisement unchanged");
+    }
+
+    auto commerce = Data::NpcCommerceCatalog::Load(std::filesystem::path(config_.shnDataRoot));
+    if (!commerce.ok()) {
+        Log("NPC commerce catalog unavailable: " + commerce.error() +
+            "; NPC dialogs remain available but server-backed shops are disabled");
+    } else {
+        npcCommerce_ = std::make_unique<Data::NpcCommerceCatalog>(
+            std::move(commerce).value());
+        Log("NPC commerce catalog loaded merchants=" + std::to_string(npcCommerce_->npcCount()) +
+            " entries=" + std::to_string(npcCommerce_->entryCount()) +
+            " unresolved=" + std::to_string(npcCommerce_->unresolvedCount()) +
+            " source=" + (std::filesystem::path(config_.shnDataRoot) / "NPCItemList").string());
+    }
+
     std::vector<Protocol::TW2012::MidMapInfo> midMaps;
     auto midCatalog = LoadMidMapCatalog(worldDataRoot / "Field.txt", "Fiesta");
     if (!midCatalog.ok()) {
@@ -128,6 +164,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
 
     const auto xorPosition = MakeXorPosition();
     PlayerSession session(xorPosition);
+    NpcInteractionState npcInteraction;
     std::string activeMap;
     std::uint16_t activePlayerHandle{};
     bool worldPopulationSent = false;
@@ -270,9 +307,17 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 }
 
                 if (entity->spawn.npcMenu) {
+                    npcInteraction.Begin(PendingNpcInteraction{
+                        entity->handle,
+                        entity->spawn.mobId,
+                        entity->spawn.sourceName,
+                        entity->spawn.npcRole,
+                        entity->spawn.npcRoleArg0,
+                    });
                     const auto menu = BuildNpcMenuOpenFrame(entity->handle);
                     auto encoded = Protocol::EncodeFrame(menu);
                     if (!encoded.ok()) {
+                        npcInteraction.Clear();
                         Log("NPC MENUOPEN frame encode failed: " + encoded.error());
                         continue;
                     }
@@ -280,6 +325,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                         std::to_string(entity->handle) + " payload=2");
                     connection->Send(encoded.value());
                 } else {
+                    npcInteraction.Clear();
                     Log("NPC ROLE direct role=" + entity->spawn.npcRole +
                         " arg0=" + entity->spawn.npcRoleArg0 +
                         " execution deferred; source semantics retained");
@@ -287,10 +333,67 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
                 continue;
             }
 
+            if (frame.opcode == kNpcEndOfTrade.wire) {
+                npcInteraction.Clear();
+                Log("NPC ENDOFTRADE 0x200B; interaction state cleared");
+                continue;
+            }
+
             if (frame.opcode == kNpcMenuOpenAck.wire) {
-                Log("NPC MENU ACK 0x201D observed payload=" +
-                    std::to_string(frame.payload.size()) +
-                    "; exact ACK body/role continuation not assumed");
+                auto continuation = npcInteraction.ConsumeMenuAck(frame.payload);
+                if (!continuation.ok()) {
+                    Log("NPC MENU ACK 0x201D rejected: " + continuation.error());
+                    continue;
+                }
+
+                const auto interaction = std::move(continuation).value();
+                Log("NPC MENU ACK 0x201D server_ack=1 handle=" +
+                    std::to_string(interaction.handle) +
+                    " name=" + interaction.sourceName +
+                    " role=" + interaction.role +
+                    " arg0=" + interaction.roleArgument);
+
+                if (interaction.role != "Merchant") {
+                    Log("NPC ROLE continuation role=" + interaction.role +
+                        " arg0=" + interaction.roleArgument +
+                        " execution deferred; client dialog contract completed");
+                    continue;
+                }
+                if (!npcCommerce_) {
+                    Log("NPC SHOP unavailable for " + interaction.sourceName +
+                        ": commerce catalog is not loaded");
+                    continue;
+                }
+
+                const auto* commerceNpc = npcCommerce_->find(interaction.sourceName);
+                auto shop = BuildNpcMerchantMenuFrame(interaction, *npcCommerce_);
+                if (!shop.ok()) {
+                    Log("NPC SHOP build failed name=" + interaction.sourceName +
+                        " roleArg=" + interaction.roleArgument +
+                        " error=" + shop.error());
+                    continue;
+                }
+                auto encoded = Protocol::EncodeFrame(shop.value());
+                if (!encoded.ok()) {
+                    Log("NPC SHOP frame encode failed: " + encoded.error());
+                    continue;
+                }
+
+                const auto itemCount = commerceNpc ? commerceNpc->entryCount() : 0U;
+                const auto tableCount = commerceNpc ? commerceNpc->tables.size() : 0U;
+                const auto unresolved = commerceNpc ? commerceNpc->unresolved.size() : 0U;
+                std::ostringstream shopTrace;
+                shopTrace << "SERVER TX opcode=0x" << std::hex << std::uppercase
+                          << static_cast<unsigned>(shop.value().opcode) << ' '
+                          << ShopPacketName(interaction.roleArgument)
+                          << " handle=" << std::dec << interaction.handle
+                          << " name=" << interaction.sourceName
+                          << " tables=" << tableCount
+                          << " items=" << itemCount
+                          << " unresolved=" << unresolved
+                          << " payload=" << shop.value().payload.size();
+                Log(shopTrace.str());
+                connection->Send(encoded.value());
                 continue;
             }
 
@@ -489,6 +592,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
             activePlayerHandle = playerHandle;
             worldPopulationSent = false;
             visibleEntities.clear();
+            npcInteraction.Clear();
             Log("SERVER TX 0x1802 NC_MAP_LOGIN_ACK charhandle=" +
                 std::to_string(playerHandle) +
                 " payload=238 x=" + std::to_string(base.x) +
