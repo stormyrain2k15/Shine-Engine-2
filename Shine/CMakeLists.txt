@@ -98,6 +98,7 @@ add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/MidMapCatalog.cpp
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
+    src/TW2012/Zone/WorldInteraction.cpp
     src/TW2012/Zone/WorldVisibility.cpp
 )
 target_link_libraries(ShineTW2012ZoneCore PUBLIC ShineCommon ShineProtocol ShineTW2012Data)
