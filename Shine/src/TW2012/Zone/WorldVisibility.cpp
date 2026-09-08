@@ -35,8 +35,8 @@ Result<WorldVisibilityFrames> BuildInitialWorldVisibilityFrames(
     const auto batchSize = std::min(maxPerBatch, kRetailBriefInfoMobBatchMax);
 
     WorldVisibilityFrames result;
-    result.entityCount = spawns.size();
     result.frames.reserve((spawns.size() + batchSize - 1U) / batchSize);
+    result.entities.reserve(spawns.size());
 
     std::uint16_t nextHandle = 0x0100U;
     std::vector<BriefInfoRegenMob> records;
@@ -58,6 +58,7 @@ Result<WorldVisibilityFrames> BuildInitialWorldVisibilityFrames(
             record.direction = 0;
             record.flagState = 0;
             records.push_back(record);
+            result.entities.push_back(VisibleWorldEntity{record.handle, spawn});
         }
 
         auto payload = EncodeBriefInfoMobBatch(records);
@@ -66,6 +67,7 @@ Result<WorldVisibilityFrames> BuildInitialWorldVisibilityFrames(
         offset = end;
     }
 
+    result.entityCount = result.entities.size();
     return Result<WorldVisibilityFrames>::Success(std::move(result));
 }
 
