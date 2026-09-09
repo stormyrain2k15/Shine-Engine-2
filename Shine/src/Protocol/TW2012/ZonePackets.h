@@ -45,10 +45,78 @@ struct MapLoginAck {
     std::uint32_t y{};
 };
 
+// Exact client-request layouts recovered from the 2026-09-08 TW2012 retail
+// long-run capture. Cell values are intentionally kept as opaque packed u16s
+// until the inventory/storage address bit layout is proven independently.
+struct ItemBuyRequest {
+    std::uint16_t itemId{};
+    std::uint32_t quantity{};
+};
+
+struct ItemPickRequest {
+    std::uint16_t groundHandle{};
+};
+
+struct ItemRelocateRequest {
+    std::uint16_t sourceCell{};
+    std::uint16_t destinationCell{};
+};
+
+struct ItemEquipRequest {
+    std::uint8_t slot{};
+};
+
+struct ItemUseRequest {
+    std::uint16_t cell{};
+};
+
+struct SkillObjectCastRequest {
+    std::uint16_t skillId{};
+    std::uint16_t targetHandle{};
+};
+
+struct SkillFieldCastRequest {
+    std::uint16_t skillId{};
+    std::uint32_t x{};
+    std::uint32_t y{};
+};
+
+// NC_AUCTION_REGISTER_GOOD_REQ is 13 packed bytes in TW2012. The captured
+// transaction is consistent with slot + quantity + 64-bit price and the
+// server immediately removes the registered inventory cell before ACKing.
+struct AuctionRegisterGoodRequest {
+    std::uint8_t inventorySlot{};
+    std::uint32_t quantity{};
+    std::uint64_t price{};
+};
+
 [[nodiscard]] Result<bool> ValidateZoneSeedRequest(ByteView payload);
 [[nodiscard]] Result<ByteVector> EncodeZoneSeedAck(std::uint16_t xorPosition);
 [[nodiscard]] Result<MapLoginRequest> ParseMapLoginRequest(ByteView payload);
 [[nodiscard]] ByteVector EncodeMapLoginAck(const MapLoginAck& ack);
+
+[[nodiscard]] Result<ItemBuyRequest> ParseItemBuyRequest(ByteView payload);
+[[nodiscard]] Result<ItemPickRequest> ParseItemPickRequest(ByteView payload);
+[[nodiscard]] Result<ItemRelocateRequest> ParseItemRelocateRequest(ByteView payload);
+[[nodiscard]] Result<ItemEquipRequest> ParseItemEquipRequest(ByteView payload);
+[[nodiscard]] Result<ItemUseRequest> ParseItemUseRequest(ByteView payload);
+[[nodiscard]] Result<SkillObjectCastRequest> ParseSkillObjectCastRequest(ByteView payload);
+[[nodiscard]] Result<SkillFieldCastRequest> ParseSkillFieldCastRequest(ByteView payload);
+[[nodiscard]] Result<AuctionRegisterGoodRequest> ParseAuctionRegisterGoodRequest(ByteView payload);
+
+[[nodiscard]] Frame BuildSkillCastSuccessAck();
+[[nodiscard]] Frame BuildSkillObjectHitStartFrame(
+    std::uint16_t skillId,
+    std::uint16_t targetHandle,
+    std::uint16_t attackSequence);
+[[nodiscard]] Frame BuildSkillFieldHitStartFrame(
+    std::uint16_t skillId,
+    std::uint32_t x,
+    std::uint32_t y,
+    std::uint16_t attackSequence);
+[[nodiscard]] Frame BuildSkillCooldownFrame(
+    std::uint16_t skillId,
+    std::uint32_t cooldownValue);
 
 // Successful TW2012 retail Zone startup sends 0x180F NC_MAP_REGIST_CMD on each
 // authenticated WorldManager S2S channel. This is the exact 86-record map
