@@ -61,6 +61,11 @@ struct ItemDbRelocateFailureAck {
     std::uint16_t lockIndex{};
 };
 
+struct ItemDbRelocateReply {
+    bool success{};
+    std::uint16_t error{};
+};
+
 // Retail 0x3444: route + page + user registration number + open type.
 struct ItemDbOpenStorageRequest {
     ZoneRouteHeader route;
@@ -96,6 +101,9 @@ struct RoutedCharacterItemCommand {
     std::uint16_t lockIndex);
 [[nodiscard]] Result<ItemDbRelocateSuccessAck> DecodeItemDbRelocateSuccessAck(ByteView payload);
 [[nodiscard]] Result<ItemDbRelocateFailureAck> DecodeItemDbRelocateFailureAck(ByteView payload);
+[[nodiscard]] Result<ItemDbRelocateReply> ValidateItemDbRelocateReply(
+    const ItemDbRelocateRequest& request,
+    const Frame& frame);
 
 [[nodiscard]] ByteVector EncodeItemDbOpenStorageRequest(const ItemDbOpenStorageRequest& request);
 [[nodiscard]] Result<ItemDbOpenStorageRequest> DecodeItemDbOpenStorageRequest(ByteView payload);
