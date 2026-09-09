@@ -56,12 +56,29 @@ int main() {
         CHECK(success.opcode == 0x3429U);
         CHECK(success.payload == ByteVector({
             0x34U, 0x12U, 0x19U, 0x00U, 0x00U, 0x00U, 0x42U, 0x00U}));
+        auto successDecoded = DecodeItemDbRelocateSuccessAck(success.payload);
+        CHECK(successDecoded.ok());
+        if (successDecoded.ok()) {
+            CHECK(successDecoded.value().route.playerHandle == 0x1234U);
+            CHECK(successDecoded.value().route.registrationNumber == 25U);
+            CHECK(successDecoded.value().lockIndex == 0x0042U);
+        }
+        CHECK(!DecodeItemDbRelocateSuccessAck(ByteVector(7U, 0U)).ok());
 
         const auto failure = BuildItemDbRelocateFailureAck(route, 0x0247U, 0x0042U);
         CHECK(failure.opcode == 0x342AU);
         CHECK(failure.payload == ByteVector({
             0x34U, 0x12U, 0x19U, 0x00U, 0x00U, 0x00U,
             0x47U, 0x02U, 0x42U, 0x00U}));
+        auto failureDecoded = DecodeItemDbRelocateFailureAck(failure.payload);
+        CHECK(failureDecoded.ok());
+        if (failureDecoded.ok()) {
+            CHECK(failureDecoded.value().route.playerHandle == 0x1234U);
+            CHECK(failureDecoded.value().route.registrationNumber == 25U);
+            CHECK(failureDecoded.value().error == 0x0247U);
+            CHECK(failureDecoded.value().lockIndex == 0x0042U);
+        }
+        CHECK(!DecodeItemDbRelocateFailureAck(ByteVector(9U, 0U)).ok());
     }
 
     {
