@@ -4,6 +4,7 @@
 
 #include <sqlext.h>
 
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 #include <vector>
