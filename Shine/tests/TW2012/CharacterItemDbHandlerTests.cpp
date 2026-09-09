@@ -3,6 +3,7 @@
 #include "TW2012/CharacterService/ItemDbHandler.h"
 
 using namespace Shine;
+using namespace Shine::Protocol;
 using namespace Shine::Protocol::TW2012;
 using namespace Shine::TW2012::CharacterService;
 
