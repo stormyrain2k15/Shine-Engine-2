@@ -45,5 +45,23 @@ int main() {
     CHECK(item.ok());
     if (item.ok()) CHECK(item.value().opcode == 0x3C0BU);
 
+    // TW retail 2026-09-08 capture: StoreManager dialog ACK is followed by
+    // four NC_MENU_OPENSTORAGE_CMD frames, in page order 3,0,1,2. Keep the
+    // 13-byte packed wire payload exact; semantic names for the leading
+    // eight zero bytes are deliberately not guessed yet.
+    const auto storage = BuildNpcStorageOpenFrames();
+    CHECK(storage.size() == 4U);
+    const std::uint8_t expectedPages[] = {3U, 0U, 1U, 2U};
+    for (std::size_t i = 0; i < storage.size(); ++i) {
+        CHECK(storage[i].opcode == 0x3C08U);
+        CHECK(storage[i].payload.size() == 13U);
+        for (std::size_t j = 0; j < 8U; ++j) CHECK(storage[i].payload[j] == 0U);
+        CHECK(storage[i].payload[8] == 0x10U);
+        CHECK(storage[i].payload[9] == expectedPages[i]);
+        CHECK(storage[i].payload[10] == 0U);
+        CHECK(storage[i].payload[11] == 0U);
+        CHECK(storage[i].payload[12] == 0U);
+    }
+
     return FinishTests("TW2012NpcMenuPacketsTests");
 }
