@@ -60,7 +60,6 @@ int main() {
         CHECK(weapon->attributes == ByteVector({0x01U, 0x02U, 0x03U, 0x04U, 0x05U}));
     }
 
-    // Later Character item chunks update authoritative identity by packed slot.
     RoutedCharacterItemCommand update;
     update.route = ZoneRouteHeader{1U, 25U};
     update.packetOrder = 0x81U;
@@ -79,7 +78,6 @@ int main() {
         CHECK(weapon->attributes == ByteVector({0xAAU, 0xBBU}));
     }
 
-    // A routed command for another player/character may never contaminate this state.
     RoutedCharacterItemCommand wrongPlayer = update;
     wrongPlayer.route.playerHandle = 2U;
     CHECK(!state.Apply(wrongPlayer).ok());
@@ -88,9 +86,6 @@ int main() {
     CHECK(!state.Apply(wrongCharacter).ok());
     CHECK(state.size() == 2U);
 
-    // Retail capture proves type 9 inventory belongs to charReg and type 6
-    // account storage belongs to userReg. Other storage types stay unclassified
-    // until their owner semantics are proven independently.
     auto inventoryOwner = state.OwnerForLocation(0x2404U);
     CHECK(inventoryOwner.ok());
     if (inventoryOwner.ok()) CHECK(inventoryOwner.value() == 25U);
@@ -103,9 +98,6 @@ int main() {
     CHECK(state.size() == 0U);
     CHECK(state.Find(0x2400U) == nullptr);
 
-    // Literal TW retail long-capture relocation. The client only supplies two
-    // packed locations; Zone must resolve durable identity from the Character
-    // item cache before it can construct Character's 0x3428 request.
     PlayerInventoryState retail(2U, 26U, 3U);
     RoutedCharacterItemCommand retailItems;
     retailItems.route = ZoneRouteHeader{2U, 26U};
@@ -141,6 +133,25 @@ int main() {
             0x01U,0x00U,0x00U,0x00U,
         }));
     }
+
+    // TW retail success is not a bare ACK. It clears source, paints the
+    // destination with itemId + raw SHINE_ITEM_VAR_STRUCT bytes, then sends
+    // the captured 0x300C success marker 0x0241.
+    auto clientCommit = BuildItemRelocateClientCommitFrames(
+        0x2404U, 0x1801U, 4500U, ByteVector{0xAAU, 0xBBU, 0xCCU});
+    CHECK(clientCommit.ok());
+    if (clientCommit.ok()) {
+        CHECK(clientCommit.value()[0].opcode == 0x3001U);
+        CHECK(clientCommit.value()[0].payload == ByteVector({
+            0x01U,0x18U,0x04U,0x24U,0xFFU,0xFFU}));
+        CHECK(clientCommit.value()[1].opcode == 0x3001U);
+        CHECK(clientCommit.value()[1].payload == ByteVector({
+            0x04U,0x24U,0x01U,0x18U,0x94U,0x11U,0xAAU,0xBBU,0xCCU}));
+        CHECK(clientCommit.value()[2].opcode == 0x300CU);
+        CHECK(clientCommit.value()[2].payload == ByteVector({0x41U,0x02U}));
+    }
+    CHECK(!BuildItemRelocateClientCommitFrames(
+        0x2404U, 0x2404U, 4500U, ByteVector{}).ok());
 
     CHECK(!PrepareItemRelocate(
         retail, ItemRelocateRequest{0x2405U, 0x1801U}, 6U, 0U).ok());
