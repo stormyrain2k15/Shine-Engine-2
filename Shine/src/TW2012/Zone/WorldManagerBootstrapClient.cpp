@@ -3,6 +3,7 @@
 #include "Net/TcpClient.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
+#include "Protocol/TW2012/ItemDbPackets.h"
 #include "Protocol/TW2012/MidPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "Protocol/TW2012/ZonePackets.h"
@@ -424,6 +425,7 @@ Result<CharacterTransferResult> WorldManagerBootstrapClient::BeginCharacterTrans
 
     std::optional<CharacterBaseData> base;
     std::optional<CharacterShapeData> shape;
+    std::vector<RoutedCharacterItemCommand> itemCommands;
     std::size_t extraStateFrames = 0;
 
     for (;;) {
@@ -469,6 +471,20 @@ Result<CharacterTransferResult> WorldManagerBootstrapClient::BeginCharacterTrans
             continue;
         }
 
+        if (frame.value().opcode == kCharacterZoneItemCommand.wire) {
+            auto decoded = DecodeRoutedCharacterItemCommand(frame.value().payload);
+            if (!decoded.ok()) return fail(decoded.error());
+            if (decoded.value().route.playerHandle != playerHandle ||
+                decoded.value().route.registrationNumber !=
+                    registration.characterRegistrationNumber) {
+                return fail("retail WM 0x102E item route mismatch");
+            }
+            LogMid("XFER player=" + std::to_string(playerHandle) +
+                " retained 0x102E items=" + std::to_string(decoded.value().items.size()));
+            itemCommands.push_back(std::move(decoded).value());
+            continue;
+        }
+
         if (frame.value().opcode == kZoneCharacterDataAck.wire) {
             auto routed = DecodeRoutedZonePayload(frame.value().payload, 2);
             if (!routed.ok()) return fail(routed.error());
@@ -491,9 +507,11 @@ Result<CharacterTransferResult> WorldManagerBootstrapClient::BeginCharacterTrans
             result.state.base = *base;
             result.state.shape = *shape;
             result.worldManagerHandle = decoded.value();
+            result.itemCommands = std::move(itemCommands);
             ClearTransfer(playerHandle);
             LogMid("XFER player=" + std::to_string(playerHandle) +
-                " complete extra_state_frames=" + std::to_string(extraStateFrames));
+                " complete extra_state_frames=" + std::to_string(extraStateFrames) +
+                " item_chunks=" + std::to_string(result.itemCommands.size()));
             return Result<CharacterTransferResult>::Success(std::move(result));
         }
 
