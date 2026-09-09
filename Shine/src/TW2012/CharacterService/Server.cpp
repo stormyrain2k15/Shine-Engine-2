@@ -2,8 +2,10 @@
 
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
+#include "Protocol/TW2012/ItemDbPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "Protocol/TW2012/S2SCaptureTrace.h"
+#include "TW2012/CharacterService/ItemDbHandler.h"
 #include "TW2012/CharacterService/S2SSession.h"
 
 #include <algorithm>
@@ -75,6 +77,7 @@ void Server::ServeConnection(
     };
 
     S2SSession session(config_.serverId);
+    ItemDbHandler itemDb(characters_);
 
     auto ready = session.OnAccepted();
     if (!ready.ok()) {
@@ -361,6 +364,27 @@ void Server::ServeConnection(
             }
 
             if (session.authenticated() && remote.has_value() && remote->serverId == 6 &&
+                frame.value().opcode == kItemDbRelocateRequest.wire) {
+                auto response = itemDb.Handle(frame.value());
+                if (!response.ok()) {
+                    log("NC_ITEMDB_RELOC_REQ 0x3428 rejected: " + response.error());
+                    connection->Close();
+                    return;
+                }
+                const auto success = response.value().opcode == kItemDbRelocateSuccessAck.wire;
+                if (!sendFrame(
+                        response.value(),
+                        success ? "NC_ITEMDB_RELOCSUC_ACK 0x3429"
+                                : "NC_ITEMDB_RELOCFAIL_ACK 0x342A")) {
+                    connection->Close();
+                    return;
+                }
+                log(std::string("NC_ITEMDB_RELOC_REQ durable result=") +
+                    (success ? "success" : "failure"));
+                continue;
+            }
+
+            if (session.authenticated() && remote.has_value() && remote->serverId == 6 &&
                 frame.value().opcode != kS2SHeartbeatRequest.wire &&
                 frame.value().opcode != kS2SHeartbeatAck.wire) {
                 std::ostringstream opcode;
@@ -371,7 +395,7 @@ void Server::ServeConnection(
                     " raw=" + Hex(rawFrame));
                 log("ZONE RX plaintext=" +
                     (frame.value().payload.empty() ? std::string("<empty>") : Hex(frame.value().payload)) +
-                    "; preserved without response for protocol capture");
+                    "; unsupported ITEMDB/gameplay opcode remains capture-only");
                 continue;
             }
 
