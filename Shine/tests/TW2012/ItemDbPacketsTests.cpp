@@ -47,6 +47,13 @@ int main() {
         }
         CHECK(!DecodeItemDbRelocateRequest(ByteVector(expected.begin(), expected.end() - 1)).ok());
 
+        CHECK(ItemStorageType(0x1803U) == 6U);
+        CHECK(ItemStorageSlot(0x1803U) == 3U);
+        CHECK(ItemStorageType(0x240DU) == 9U);
+        CHECK(ItemStorageSlot(0x240DU) == 13U);
+        CHECK(PackItemStorage(6U, 3U) == 0x1803U);
+        CHECK(PackItemStorage(9U, 13U) == 0x240DU);
+
         const auto success = BuildItemDbRelocateSuccessAck(route, 0x0042U);
         CHECK(success.opcode == 0x3429U);
         CHECK(success.payload == ByteVector({
