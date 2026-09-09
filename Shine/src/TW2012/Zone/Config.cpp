@@ -79,6 +79,12 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) return Result<Config>::Failure("invalid world_manager_port");
             config.worldManagerPort = static_cast<std::uint16_t>(parsed.value());
+        } else if (key == "character_host") {
+            if (!setString(config.characterHost)) return Result<Config>::Failure("invalid character_host");
+        } else if (key == "character_port") {
+            auto parsed = parseNumber();
+            if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) return Result<Config>::Failure("invalid character_port");
+            config.characterPort = static_cast<std::uint16_t>(parsed.value());
         } else if (key == "world_id") {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() > 255U) return Result<Config>::Failure("invalid world_id");
