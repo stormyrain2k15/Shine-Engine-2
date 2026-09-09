@@ -178,6 +178,7 @@ add_test(NAME TW2012S2SCaptureTraceTests COMMAND TW2012S2SCaptureTraceTests)
 shine_add_test(TW2012CharacterStateSqlContractTests TW2012/CharacterStateSqlContractTests.cpp)
 shine_add_test(TW2012BriefInfoPacketsTests TW2012/BriefInfoPacketsTests.cpp ShineProtocol)
 shine_add_test(TW2012ItemDbPacketsTests TW2012/ItemDbPacketsTests.cpp ShineProtocol)
+shine_add_test(TW2012PlayerInventoryStateTests TW2012/PlayerInventoryStateTests.cpp ShineTW2012ZoneCore)
 
 shine_add_test(TW2012NpcMenuPacketsTests TW2012/NpcMenuPacketsTests.cpp ShineProtocol)
 shine_add_test(TW2012NpcCommerceCatalogTests TW2012/NpcCommerceCatalogTests.cpp ShineTW2012Data)
