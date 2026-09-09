@@ -66,6 +66,8 @@ inline constexpr OpcodeDef kMapMultiLink            = Define(0x061F); // wire 0x
 inline constexpr OpcodeDef kMapMultiLinkSelectAck   = Define(0x0620); // wire 0x1820
 inline constexpr OpcodeDef kBriefInfoRegenMob       = Define(0x0708);
 inline constexpr OpcodeDef kBriefInfoMob            = Define(0x0709);
+inline constexpr OpcodeDef kBriefInfoAbStateChange  = Define(0x0718); // wire 0x1C18
+inline constexpr OpcodeDef kBriefInfoAbStateChangeList = Define(0x0719); // wire 0x1C19
 
 // Retail TW2012 Zone interaction traffic recovered from the original Zone.
 inline constexpr OpcodeDef kNpcClick                = Define(0x080A); // wire 0x200A
@@ -75,7 +77,12 @@ inline constexpr OpcodeDef kNpcMenuOpenAck          = Define(0x081D); // wire 0x
 inline constexpr OpcodeDef kBattleTargetRequest     = Define(0x0901); // wire 0x2401
 inline constexpr OpcodeDef kBattleTargetInfo        = Define(0x0902); // wire 0x2402
 
-// Long retail gameplay capture: non-AbState skill transaction lane.
+// Long retail gameplay capture: AbState updates are part of the normal combat
+// transaction lane. Karen and the Warlock cast stream both exercise these.
+inline constexpr OpcodeDef kBattleAbStateSet            = Define(0x0927); // wire 0x2427
+inline constexpr OpcodeDef kBattleAbStateReset          = Define(0x0928); // wire 0x2428
+inline constexpr OpcodeDef kBattleAbStateInform         = Define(0x0929); // wire 0x2429
+inline constexpr OpcodeDef kBattleAbStateInformNoEffect = Define(0x092A); // wire 0x242A
 inline constexpr OpcodeDef kBattleSkillCastSuccessAck   = Define(0x0935); // wire 0x2435
 inline constexpr OpcodeDef kBattleSkillObjectCastRequest = Define(0x0940); // wire 0x2440
 inline constexpr OpcodeDef kBattleSkillFieldCastRequest  = Define(0x0941); // wire 0x2441
