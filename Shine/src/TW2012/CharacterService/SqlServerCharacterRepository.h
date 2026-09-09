@@ -30,6 +30,9 @@ public:
     Result<Protocol::TW2012::CharacterStateData> LoadState(
         std::int32_t charNo) override;
 
+    ItemRelocateStatus RelocateItem(
+        const DurableItemRelocateRequest& request) override;
+
 private:
     void LogDiagnostic(
         SQLSMALLINT handleType,
