@@ -67,10 +67,10 @@ int main() {
     }
 
     {
-        const ItemDbOpenStorageRequest request{route, 3U, 6U};
+        const ItemDbOpenStorageRequest request{route, 3U, 0U, 6U};
         const ByteVector expected{
             0x34U, 0x12U, 0x19U, 0x00U, 0x00U, 0x00U,
-            0x03U,
+            0x03U, 0x00U,
             0x06U, 0x00U, 0x00U, 0x00U,
         };
         CHECK(EncodeItemDbOpenStorageRequest(request) == expected);
@@ -80,6 +80,7 @@ int main() {
             CHECK(parsed.value().route.playerHandle == 0x1234U);
             CHECK(parsed.value().route.registrationNumber == 25U);
             CHECK(parsed.value().page == 3U);
+            CHECK(parsed.value().openType == 0U);
             CHECK(parsed.value().userRegistrationNumber == 6U);
         }
         CHECK(!DecodeItemDbOpenStorageRequest(ByteVector(expected.begin(), expected.end() - 1)).ok());
@@ -91,15 +92,11 @@ int main() {
     }
 
     {
-        // Exact prefix from the captured routed 0x102E NC_CHAR_ZONE_ITEM_CMD.
-        // The packed records remain opaque here because each record's data-size
-        // depends on SHINE_ITEM_ATTRIBUTE type; the command header is exact.
         const ByteVector payload{
             0x01U, 0x00U, 0x19U, 0x00U, 0x00U, 0x00U,
-            0x80U, 0x05U, 0x05U,
-            0x20U, 0x00U, 0x24U, 0x00U, 0x0AU, 0x04U, 0x7CU,
-            0xC1U, 0x33U, 0xA9U, 0x01U, 0xDCU, 0x05U,
-            0x58U, 0x17U,
+            0x80U, 0x05U,
+            0x05U, 0x20U, 0x00U, 0x24U, 0x00U, 0x0AU, 0x04U, 0x7CU,
+            0xC1U, 0x33U, 0xA9U, 0x01U, 0xDCU, 0x05U, 0x58U, 0x17U,
         };
         auto parsed = DecodeRoutedCharacterItemCommand(payload);
         CHECK(parsed.ok());
@@ -108,14 +105,12 @@ int main() {
             CHECK(parsed.value().route.registrationNumber == 25U);
             CHECK(parsed.value().packetOrder == 0x80U);
             CHECK(parsed.value().partMark == 0x05U);
-            CHECK(parsed.value().itemCount == 5U);
-            CHECK(parsed.value().packedItems == ByteVector({
-                0x20U, 0x00U, 0x24U, 0x00U, 0x0AU, 0x04U, 0x7CU,
-                0xC1U, 0x33U, 0xA9U, 0x01U, 0xDCU, 0x05U}));
-            CHECK(parsed.value().trailingBytes == ByteVector({0x58U, 0x17U}));
+            CHECK(parsed.value().itemCommand == ByteVector({
+                0x05U, 0x20U, 0x00U, 0x24U, 0x00U, 0x0AU, 0x04U, 0x7CU,
+                0xC1U, 0x33U, 0xA9U, 0x01U, 0xDCU, 0x05U, 0x58U, 0x17U}));
             CHECK(EncodeRoutedCharacterItemCommand(parsed.value()) == payload);
         }
-        CHECK(!DecodeRoutedCharacterItemCommand(ByteVector(8U, 0U)).ok());
+        CHECK(!DecodeRoutedCharacterItemCommand(ByteVector(7U, 0U)).ok());
     }
 
     return FinishTests("TW2012ItemDbPacketsTests");
