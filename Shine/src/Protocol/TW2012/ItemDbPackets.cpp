@@ -134,8 +134,11 @@ Frame BuildItemDbOpenStorageFailureAck(
 }
 
 Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView payload) {
-    constexpr std::size_t kCommandHeaderSize = 2U;
-    if (payload.size() < kZoneRouteHeaderSize + kCommandHeaderSize) {
+    constexpr std::size_t kFixedHeaderSize = kZoneRouteHeaderSize + 3U;
+    constexpr std::size_t kRetailTrailerSize = 2U;
+    constexpr std::size_t kMinimumRecordDataSize = 12U; // location + key + itemId
+
+    if (payload.size() < kFixedHeaderSize + kRetailTrailerSize) {
         return Result<RoutedCharacterItemCommand>::Failure(
             "TW2012 routed Character item command is too short");
     }
@@ -145,21 +148,71 @@ Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView pay
 
     RoutedCharacterItemCommand command;
     command.route = route.value();
-    const auto header = kZoneRouteHeaderSize;
-    command.packetOrder = payload[header];
-    command.partMark = payload[header + 1U];
-    command.itemCommand.assign(
-        payload.begin() + static_cast<std::ptrdiff_t>(header + kCommandHeaderSize),
+    command.packetOrder = payload[kZoneRouteHeaderSize];
+    command.partMark = payload[kZoneRouteHeaderSize + 1U];
+    const auto itemCount = static_cast<std::size_t>(payload[kZoneRouteHeaderSize + 2U]);
+    command.items.reserve(itemCount);
+
+    std::size_t p = kFixedHeaderSize;
+    const auto recordsEnd = payload.size() - kRetailTrailerSize;
+    for (std::size_t index = 0; index < itemCount; ++index) {
+        if (p >= recordsEnd) {
+            return Result<RoutedCharacterItemCommand>::Failure(
+                "TW2012 routed Character item command ended before declared item count");
+        }
+
+        const auto dataSize = static_cast<std::size_t>(payload[p]);
+        if (dataSize < kMinimumRecordDataSize) {
+            return Result<RoutedCharacterItemCommand>::Failure(
+                "TW2012 Character item record datasize is smaller than location/key/itemId");
+        }
+        const auto recordEnd = p + 1U + dataSize;
+        if (recordEnd > recordsEnd) {
+            return Result<RoutedCharacterItemCommand>::Failure(
+                "TW2012 Character item record exceeds routed item payload");
+        }
+
+        CharacterItemPacketRecord item;
+        item.dataSize = payload[p];
+        item.location = ReadU16(payload, p + 1U);
+        item.itemRegistrationNumber = ReadU64(payload, p + 3U);
+        item.itemId = ReadU16(payload, p + 11U);
+        item.attributes.assign(
+            payload.begin() + static_cast<std::ptrdiff_t>(p + 13U),
+            payload.begin() + static_cast<std::ptrdiff_t>(recordEnd));
+        command.items.push_back(std::move(item));
+        p = recordEnd;
+    }
+
+    if (p != recordsEnd) {
+        return Result<RoutedCharacterItemCommand>::Failure(
+            "TW2012 routed Character item command has bytes between item records and trailer");
+    }
+
+    command.trailingBytes.assign(
+        payload.begin() + static_cast<std::ptrdiff_t>(recordsEnd),
         payload.end());
     return Result<RoutedCharacterItemCommand>::Success(std::move(command));
 }
 
 ByteVector EncodeRoutedCharacterItemCommand(const RoutedCharacterItemCommand& command) {
     auto out = EncodeZoneRouteHeader(command.route);
-    out.reserve(out.size() + 2U + command.itemCommand.size());
+    std::size_t itemBytes = 0;
+    for (const auto& item : command.items) itemBytes += 13U + item.attributes.size();
+    out.reserve(out.size() + 3U + itemBytes + command.trailingBytes.size());
     out.push_back(command.packetOrder);
     out.push_back(command.partMark);
-    out.insert(out.end(), command.itemCommand.begin(), command.itemCommand.end());
+    out.push_back(static_cast<Byte>(command.items.size() & 0xFFU));
+
+    for (const auto& item : command.items) {
+        const auto dataSize = static_cast<Byte>(12U + item.attributes.size());
+        out.push_back(dataSize);
+        AppendU16(out, item.location);
+        AppendU64(out, item.itemRegistrationNumber);
+        AppendU16(out, item.itemId);
+        out.insert(out.end(), item.attributes.begin(), item.attributes.end());
+    }
+    out.insert(out.end(), command.trailingBytes.begin(), command.trailingBytes.end());
     return out;
 }
 
