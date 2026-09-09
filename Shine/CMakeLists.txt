@@ -24,6 +24,7 @@ add_library(ShineProtocol STATIC
     src/Protocol/TW2012/ZonePackets.cpp
     src/Protocol/TW2012/GameplayPackets.cpp
     src/Protocol/TW2012/ItemDbPackets.cpp
+    src/Protocol/TW2012/ItemDbReplyValidation.cpp
     src/Protocol/TW2012/BriefInfoPackets.cpp
     src/Protocol/TW2012/NpcMenuPackets.cpp
     src/Protocol/TW2012/ZoneS2SPackets.cpp
