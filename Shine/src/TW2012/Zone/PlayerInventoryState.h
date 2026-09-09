@@ -19,6 +19,10 @@ public:
     [[nodiscard]] Result<bool> Apply(
         const Protocol::TW2012::RoutedCharacterItemCommand& command);
 
+    [[nodiscard]] Result<Protocol::TW2012::CharacterItemPacketRecord> CommitRelocate(
+        std::uint16_t sourceLocation,
+        std::uint16_t destinationLocation);
+
     [[nodiscard]] const Protocol::TW2012::CharacterItemPacketRecord* Find(
         std::uint16_t location) const;
 
