@@ -61,6 +61,7 @@ void Server::ServePlayer(std::unique_ptr<Net::TcpConnection> connection) {
     std::string activeMap;
     std::uint16_t activePlayerHandle{};
     std::uint8_t activePlayerLevel{};
+    std::unique_ptr<PlayerInventoryState> inventoryState;
     bool worldPopulationSent = false;
     std::vector<VisibleWorldEntity> visibleEntities;
     Log("player connected; sending SEED_ACK");
