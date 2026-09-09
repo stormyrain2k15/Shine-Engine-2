@@ -102,6 +102,35 @@ Frame BuildItemDbRelocateFailureAck(
     return Frame{kItemDbRelocateFailureAck.wire, EncodeRouteAndWords(route, {error, lockIndex})};
 }
 
+Result<ItemDbRelocateSuccessAck> DecodeItemDbRelocateSuccessAck(ByteView payload) {
+    constexpr std::size_t kPayloadSize = kZoneRouteHeaderSize + 2U;
+    if (payload.size() != kPayloadSize) {
+        return Result<ItemDbRelocateSuccessAck>::Failure(
+            "TW2012 ITEMDB RELOCSUC_ACK payload must be exactly 8 bytes");
+    }
+    auto route = DecodeZoneRouteHeader(payload.first(kZoneRouteHeaderSize));
+    if (!route.ok()) return Result<ItemDbRelocateSuccessAck>::Failure(route.error());
+    return Result<ItemDbRelocateSuccessAck>::Success(ItemDbRelocateSuccessAck{
+        .route = route.value(),
+        .lockIndex = ReadU16(payload, kZoneRouteHeaderSize),
+    });
+}
+
+Result<ItemDbRelocateFailureAck> DecodeItemDbRelocateFailureAck(ByteView payload) {
+    constexpr std::size_t kPayloadSize = kZoneRouteHeaderSize + 4U;
+    if (payload.size() != kPayloadSize) {
+        return Result<ItemDbRelocateFailureAck>::Failure(
+            "TW2012 ITEMDB RELOCFAIL_ACK payload must be exactly 10 bytes");
+    }
+    auto route = DecodeZoneRouteHeader(payload.first(kZoneRouteHeaderSize));
+    if (!route.ok()) return Result<ItemDbRelocateFailureAck>::Failure(route.error());
+    return Result<ItemDbRelocateFailureAck>::Success(ItemDbRelocateFailureAck{
+        .route = route.value(),
+        .error = ReadU16(payload, kZoneRouteHeaderSize),
+        .lockIndex = ReadU16(payload, kZoneRouteHeaderSize + 2U),
+    });
+}
+
 ByteVector EncodeItemDbOpenStorageRequest(const ItemDbOpenStorageRequest& request) {
     auto out = EncodeZoneRouteHeader(request.route);
     out.reserve(kItemDbOpenStoragePayloadSize);
