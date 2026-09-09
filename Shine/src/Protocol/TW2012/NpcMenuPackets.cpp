@@ -55,4 +55,17 @@ Result<Frame> BuildNpcShopTableFrame(
     return Result<Frame>::Success(Frame{ShopTableOpcode(kind), std::move(payload)});
 }
 
+std::array<Frame, 4> BuildNpcStorageOpenFrames() {
+    constexpr std::array<std::uint8_t, 4> kRetailPageOrder{3U, 0U, 1U, 2U};
+    std::array<Frame, 4> frames;
+
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        ByteVector payload(13U, 0U);
+        payload[8] = 0x10U;
+        payload[9] = kRetailPageOrder[i];
+        frames[i] = Frame{ComposeWireOpcode(0x0F08U), std::move(payload)};
+    }
+    return frames;
+}
+
 }

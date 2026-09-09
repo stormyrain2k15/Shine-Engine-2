@@ -4,6 +4,7 @@
 #include "Common/Result.h"
 #include "Protocol/Frame.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 
@@ -26,5 +27,11 @@ struct NpcShopMenuEntry {
     NpcShopKind kind,
     std::uint16_t npcHandle,
     std::span<const NpcShopMenuEntry> entries);
+
+// Retail TW2012 StoreManager continuation captured on 2026-09-08. The
+// original Zone sends four NC_MENU_OPENSTORAGE_CMD frames in page order
+// 3,0,1,2. Keep the packed 13-byte payload exact until more captures prove
+// semantic names for every field.
+[[nodiscard]] std::array<Frame, 4> BuildNpcStorageOpenFrames();
 
 }

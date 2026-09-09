@@ -22,5 +22,49 @@ int main() {
     CHECK(kXTrapAck.wire == 0x0C05);
     CHECK(kWorldStatusRequest.wire == 0x0C1B);
     CHECK(kWorldStatusAck.wire == 0x0C1C);
+
+    // 2026-09-08 TW retail long-run capture: combat, items, storage, quest,
+    // skill cooldown and auction traffic. Names/sizes are cross-checked with
+    // the original Fiesta protocol table rather than inferred from opcode order.
+    CHECK(kBriefInfoAbStateChange.wire == 0x1C18);
+    CHECK(kBriefInfoAbStateChangeList.wire == 0x1C19);
+    CHECK(kBattleAbStateSet.wire == 0x2427);
+    CHECK(kBattleAbStateReset.wire == 0x2428);
+    CHECK(kBattleAbStateInform.wire == 0x2429);
+    CHECK(kBattleAbStateInformNoEffect.wire == 0x242A);
+    CHECK(kBattleSkillCastSuccessAck.wire == 0x2435);
+    CHECK(kBattleSkillObjectCastRequest.wire == 0x2440);
+    CHECK(kBattleSkillFieldCastRequest.wire == 0x2441);
+    CHECK(kBattleSkillObjectHitStart.wire == 0x244E);
+    CHECK(kBattleSkillFieldHitStart.wire == 0x2450);
+    CHECK(kBattleSkillHitDamage.wire == 0x2452);
+    CHECK(kBattleSkillHitBlast.wire == 0x2457);
+
+    CHECK(kItemBuyRequest.wire == 0x3003);
+    CHECK(kItemBuyAck.wire == 0x3004);
+    CHECK(kItemPickRequest.wire == 0x3009);
+    CHECK(kItemPickAck.wire == 0x300A);
+    CHECK(kItemRelocateRequest.wire == 0x300B);
+    CHECK(kItemRelocateAck.wire == 0x300C);
+    CHECK(kItemEquipRequest.wire == 0x300F);
+    CHECK(kItemEquipAck.wire == 0x3011);
+    CHECK(kItemUseRequest.wire == 0x3015);
+    CHECK(kItemUseAck.wire == 0x3016);
+    CHECK(kItemAutoArrangeRequest.wire == 0x304A);
+    CHECK(kItemAutoArrangeAck.wire == 0x304B);
+    CHECK(kItemAccountStorageClose.wire == 0x304D);
+
+    CHECK(kMenuOpenStorage.wire == 0x3C08);
+    CHECK(kQuestScriptCommand.wire == 0x4401);
+    CHECK(kQuestScriptCommandAck.wire == 0x4402);
+    CHECK(kSkillCooldown.wire == 0x4821);
+
+    CHECK(kAuctionMyRegisterGoodListRequest.wire == 0xB80F);
+    CHECK(kAuctionMyRegisterGoodListAck.wire == 0xB812);
+    CHECK(kAuctionRegisterGoodRequest.wire == 0xB813);
+    CHECK(kAuctionRegisterGoodAck.wire == 0xB816);
+    CHECK(kAuctionMyStorageBoxRequest.wire == 0xB81B);
+    CHECK(kAuctionMyStorageBoxAck.wire == 0xB81E);
+
     return FinishTests("TW2012OpcodeTests");
 }

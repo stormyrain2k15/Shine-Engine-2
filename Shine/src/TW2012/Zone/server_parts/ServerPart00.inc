@@ -3,6 +3,7 @@
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
+#include "Protocol/TW2012/NpcMenuPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/XorCipher.h"
 #include "Protocol/TW2012/ZonePackets.h"
