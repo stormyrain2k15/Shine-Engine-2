@@ -5,12 +5,14 @@
 #include "Net/TcpConnection.h"
 #include "Protocol/Frame.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
+#include "Protocol/TW2012/ItemDbPackets.h"
 #include "Protocol/TW2012/ZoneS2SPackets.h"
 #include "TW2012/Zone/Config.h"
 
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 namespace Shine::TW2012::Zone {
 
@@ -18,6 +20,7 @@ struct CharacterTransferResult {
     Protocol::TW2012::CharacterRegisterNumberAck registration;
     Protocol::TW2012::CharacterStateData state;
     std::uint16_t worldManagerHandle{};
+    std::vector<Protocol::TW2012::RoutedCharacterItemCommand> itemCommands;
 };
 
 class WorldManagerClient {
