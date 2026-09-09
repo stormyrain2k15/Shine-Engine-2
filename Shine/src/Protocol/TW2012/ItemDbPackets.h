@@ -6,6 +6,7 @@
 #include "Protocol/TW2012/ZoneS2SPackets.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace Shine::Protocol::TW2012 {
 
@@ -57,11 +58,26 @@ struct ItemDbOpenStorageRequest {
     std::uint32_t userRegistrationNumber{};
 };
 
+// PDB: PROTO_ITEMPACKET_TOTAL =
+//   u8 datasize + ITEM_INVEN location + ItemTotalInformation.
+// ItemTotalInformation begins with u64 registration number and then
+// SHINE_ITEM_STRUCT { u16 itemid; SHINE_ITEM_ATTRIBUTE itemattr; }.
+// datasize is the number of bytes after the datasize byte, so each packed
+// record occupies 1 + datasize bytes. itemattr is variable-length on wire.
+struct CharacterItemPacketRecord {
+    std::uint8_t dataSize{};
+    std::uint16_t location{};
+    std::uint64_t itemRegistrationNumber{};
+    std::uint16_t itemId{};
+    ByteVector attributes;
+};
+
 struct RoutedCharacterItemCommand {
     ZoneRouteHeader route;
     std::uint8_t packetOrder{};
     std::uint8_t partMark{};
-    ByteVector itemCommand;
+    std::vector<CharacterItemPacketRecord> items;
+    ByteVector trailingBytes;
 };
 
 [[nodiscard]] ByteVector EncodeItemDbRelocateRequest(const ItemDbRelocateRequest& request);
@@ -80,8 +96,10 @@ struct RoutedCharacterItemCommand {
     const ZoneRouteHeader& route,
     std::uint16_t error);
 
-// PDB: PROTO_NC_CHAR_ITEM_CMD = packetorder + partmark + PROTO_ITEM_CMD.
-// PROTO_ITEM_CMD remains opaque until every variable attribute layout is pinned.
+// PDB: PROTO_NC_CHAR_ITEM_CMD = packetorder + partmark + PROTO_ITEM_CMD,
+// where PROTO_ITEM_CMD is u8 numofitem followed by flexible item records.
+// The routed WM->Zone form has a target-era two-byte trailer after the final
+// record; keep it losslessly until its semantic name is proven.
 [[nodiscard]] Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView payload);
 [[nodiscard]] ByteVector EncodeRoutedCharacterItemCommand(const RoutedCharacterItemCommand& command);
 
