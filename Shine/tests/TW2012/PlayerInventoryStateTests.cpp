@@ -1,5 +1,7 @@
 #include "TestSupport.h"
+#include "Protocol/TW2012/ItemDbPackets.h"
 #include "TW2012/Zone/PlayerInventoryState.h"
+#include "TW2012/Zone/PlayerItemTransactions.h"
 
 using namespace Shine;
 using namespace Shine::Protocol::TW2012;
@@ -100,6 +102,57 @@ int main() {
     state.Clear();
     CHECK(state.size() == 0U);
     CHECK(state.Find(0x2400U) == nullptr);
+
+    // Literal TW retail long-capture relocation. The client only supplies two
+    // packed locations; Zone must resolve durable identity from the Character
+    // item cache before it can construct Character's 0x3428 request.
+    PlayerInventoryState retail(2U, 26U, 3U);
+    RoutedCharacterItemCommand retailItems;
+    retailItems.route = ZoneRouteHeader{2U, 26U};
+    retailItems.packetOrder = 0x80U;
+    retailItems.partMark = 1U;
+    retailItems.items.push_back(MakeItem(
+        0x2404U, 119700781020744192ULL, 4500U,
+        {0x00U, 0x00U, 0x00U, 0x00U}));
+    CHECK(retail.Apply(retailItems).ok());
+
+    const ItemRelocateRequest clientMove{0x2404U, 0x1801U};
+    auto prepared = PrepareItemRelocate(retail, clientMove, 5U, 1U);
+    CHECK(prepared.ok());
+    if (prepared.ok()) {
+        const auto& request = prepared.value().characterRequest;
+        CHECK(request.route.playerHandle == 2U);
+        CHECK(request.route.registrationNumber == 26U);
+        CHECK(request.ownerA == 26U);
+        CHECK(request.ownerB == 3U);
+        CHECK(request.lockIndex == 5U);
+        CHECK(request.itemRegistrationNumber == 119700781020744192ULL);
+        CHECK(request.newLocation == 0x1801U);
+        CHECK(request.inventoryFrom == 0x2404U);
+        CHECK(request.fromItemId == 4500U);
+        CHECK(request.fromItemLot == 1U);
+        CHECK(EncodeItemDbRelocateRequest(request) == ByteVector({
+            0x02U,0x00U,0x1AU,0x00U,0x00U,0x00U,
+            0x1AU,0x00U,0x00U,0x00U,
+            0x03U,0x00U,0x00U,0x00U,
+            0x05U,0x00U,
+            0x00U,0x0AU,0x14U,0xE4U,0x39U,0x43U,0xA9U,0x01U,
+            0x01U,0x18U,0x04U,0x24U,0x94U,0x11U,
+            0x01U,0x00U,0x00U,0x00U,
+        }));
+    }
+
+    CHECK(!PrepareItemRelocate(
+        retail, ItemRelocateRequest{0x2405U, 0x1801U}, 6U, 0U).ok());
+
+    auto destination = retailItems;
+    destination.items.front() = MakeItem(
+        0x1801U, 0x0123456789ABCDEFULL, 1750U,
+        {0x00U, 0x00U, 0x00U, 0x00U});
+    CHECK(retail.Apply(destination).ok());
+    CHECK(!PrepareItemRelocate(retail, clientMove, 7U, 1U).ok());
+    CHECK(!PrepareItemRelocate(
+        retail, ItemRelocateRequest{0x2404U, 0x0400U}, 8U, 1U).ok());
 
     return FinishTests("TW2012PlayerInventoryStateTests");
 }
