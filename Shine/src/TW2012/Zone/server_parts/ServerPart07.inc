@@ -38,6 +38,27 @@
             Log("WMS 0x101D NC_CHAR_ZONE_CHARDATA_ACK wldmanhandle=" +
                 std::to_string(transfer.value().worldManagerHandle));
 
+            auto nextInventory = std::make_unique<PlayerInventoryState>(
+                playerHandle,
+                registration.characterRegistrationNumber,
+                registration.userRegistrationNumber);
+            bool inventoryFailed = false;
+            for (const auto& itemCommand : transfer.value().itemCommands) {
+                auto applied = nextInventory->Apply(itemCommand);
+                if (!applied.ok()) {
+                    Log("WMS 0x102E inventory state rejected: " + applied.error() +
+                        "; MAP_LOGIN_ACK not emitted");
+                    connection->Close();
+                    inventoryFailed = true;
+                    break;
+                }
+            }
+            if (inventoryFailed) break;
+            Log("WMS 0x102E inventory state chunks=" +
+                std::to_string(transfer.value().itemCommands.size()) +
+                " items=" + std::to_string(nextInventory->size()));
+            inventoryState = std::move(nextInventory);
+
             if (zoneContent_ && !zoneContent_->ownsMap(loginMap)) {
                 Log("MAP_LOGIN map=" + loginMap +
                     " is not owned by zone=" + std::to_string(config_.zoneId) +
