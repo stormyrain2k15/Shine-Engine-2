@@ -14,6 +14,7 @@
 #include "TW2012/Zone/NpcInteractionState.h"
 #include "TW2012/Zone/NpcMerchantMenu.h"
 #include "TW2012/Zone/PlayerInventoryState.h"
+#include "TW2012/Zone/PlayerItemTransactions.h"
 #include "TW2012/Zone/PlayerSession.h"
 #include "TW2012/Zone/ShnFileChecksum.h"
 #include "TW2012/Zone/WorldInteraction.h"
@@ -76,6 +77,7 @@ std::uint16_t Server::NextPlayerHandle() {
 
 Server::Server(const Config& config)
     : config_(config),
+      characterService_(std::make_unique<CharacterServiceClient>(config_)),
       playerServer_(config_.playerBindAddress, config_.playerPort) {}
 
 void Server::Run() {
@@ -84,6 +86,8 @@ void Server::Run() {
     Log("WMS target=" + config_.worldManagerHost + ':' +
         std::to_string(config_.worldManagerPort) + " identity=6->5 world=" +
         std::to_string(config_.worldId) + " zone=" + std::to_string(config_.zoneId));
+    Log("Character target=" + config_.characterHost + ':' +
+        std::to_string(config_.characterPort) + " identity=6->2 key=8");
     Log("SHN file check root=" + std::filesystem::absolute(config_.shnDataRoot).string() +
         " files=" + std::to_string(kCheckedShnFileCount));
 
