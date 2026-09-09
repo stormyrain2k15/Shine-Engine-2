@@ -104,10 +104,10 @@ int main() {
         CHECK(!ValidateItemDbRelocateReply(request, wrongLock).ok());
         CHECK(!ValidateItemDbRelocateReply(
             request,
-            Frame{kItemDbRelocateSuccessAck.wire, ByteVector(7U, 0U)}).ok());
+            Protocol::Frame{kItemDbRelocateSuccessAck.wire, ByteVector(7U, 0U)}).ok());
         CHECK(!ValidateItemDbRelocateReply(
             request,
-            Frame{0xFFFFU, {}}).ok());
+            Protocol::Frame{0xFFFFU, {}}).ok());
     }
 
     {
