@@ -9,23 +9,34 @@
 
 namespace Shine::Protocol::TW2012 {
 
-// Target Character binary + target PDB/runtime evidence. These are internal
-// Zone<->Character persistence packets, not the client-facing NC_ITEM lane.
-inline constexpr OpcodeDef kItemDbRelocateRequest       = Define(0x0D28); // wire 0x3428
-inline constexpr OpcodeDef kItemDbRelocateSuccessAck    = Define(0x0D29); // wire 0x3429
-inline constexpr OpcodeDef kItemDbRelocateFailureAck    = Define(0x0D2A); // wire 0x342A
-inline constexpr OpcodeDef kItemDbOpenStorageRequest    = Define(0x0D44); // wire 0x3444
-inline constexpr OpcodeDef kItemDbOpenStorageFailureAck = Define(0x0D45); // wire 0x3445
-inline constexpr OpcodeDef kItemDbOpenStorageAck        = Define(0x0D46); // wire 0x3446
-
-// Target Character's Send_NC_CHAR_ITEM_CMD constructs wire 0x1017. The real
-// WM->Zone handoff captured on TW2012 routes that item body as wire 0x102E.
-inline constexpr OpcodeDef kCharacterDirectItemCommand = Define(0x0417); // target-specific wire 0x1017
-inline constexpr OpcodeDef kCharacterZoneItemCommand   = Define(0x042E); // wire 0x102E
+inline constexpr OpcodeDef kItemDbRelocateRequest       = Define(0x0D28); // 0x3428
+inline constexpr OpcodeDef kItemDbRelocateSuccessAck    = Define(0x0D29); // 0x3429
+inline constexpr OpcodeDef kItemDbRelocateFailureAck    = Define(0x0D2A); // 0x342A
+inline constexpr OpcodeDef kItemDbOpenStorageRequest    = Define(0x0D44); // 0x3444
+inline constexpr OpcodeDef kItemDbOpenStorageFailureAck = Define(0x0D45); // 0x3445
+inline constexpr OpcodeDef kItemDbOpenStorageAck        = Define(0x0D46); // 0x3446
+inline constexpr OpcodeDef kCharacterDirectItemCommand = Define(0x0417); // 0x1017
+inline constexpr OpcodeDef kCharacterZoneItemCommand   = Define(0x042E); // 0x102E
 
 inline constexpr std::size_t kItemDbRelocateBodySize = 28;
-inline constexpr std::size_t kItemDbRelocatePayloadSize = kZoneRouteHeaderSize + kItemDbRelocateBodySize;
-inline constexpr std::size_t kItemDbOpenStoragePayloadSize = 11;
+inline constexpr std::size_t kItemDbRelocatePayloadSize =
+    kZoneRouteHeaderSize + kItemDbRelocateBodySize;
+inline constexpr std::size_t kItemDbOpenStoragePayloadSize = 12;
+
+// ITEM_INVEN is a packed 16-bit location in the target Character binary.
+[[nodiscard]] constexpr std::uint8_t ItemStorageType(std::uint16_t location) noexcept {
+    return static_cast<std::uint8_t>((location >> 10U) & 0x3FU);
+}
+[[nodiscard]] constexpr std::uint16_t ItemStorageSlot(std::uint16_t location) noexcept {
+    return static_cast<std::uint16_t>(location & 0x03FFU);
+}
+[[nodiscard]] constexpr std::uint16_t PackItemStorage(
+    std::uint8_t storageType,
+    std::uint16_t storageSlot) noexcept {
+    return static_cast<std::uint16_t>(
+        ((static_cast<std::uint16_t>(storageType) & 0x3FU) << 10U) |
+        (storageSlot & 0x03FFU));
+}
 
 struct ItemDbRelocateRequest {
     ZoneRouteHeader route;
@@ -42,6 +53,7 @@ struct ItemDbRelocateRequest {
 struct ItemDbOpenStorageRequest {
     ZoneRouteHeader route;
     std::uint8_t page{};
+    std::uint8_t openType{};
     std::uint32_t userRegistrationNumber{};
 };
 
@@ -49,9 +61,7 @@ struct RoutedCharacterItemCommand {
     ZoneRouteHeader route;
     std::uint8_t packetOrder{};
     std::uint8_t partMark{};
-    std::uint8_t itemCount{};
-    ByteVector packedItems;
-    ByteVector trailingBytes;
+    ByteVector itemCommand;
 };
 
 [[nodiscard]] ByteVector EncodeItemDbRelocateRequest(const ItemDbRelocateRequest& request);
@@ -70,10 +80,8 @@ struct RoutedCharacterItemCommand {
     const ZoneRouteHeader& route,
     std::uint16_t error);
 
-// Original Character emits direct 0x1017 item commands. WorldManager routes
-// the same command body to Zone as 0x102E with NETPACKETZONEHEADER prepended.
-// The item records are variable-sized by attribute type, so this parser pins
-// the proven command header and preserves packed item bytes losslessly.
+// PDB: PROTO_NC_CHAR_ITEM_CMD = packetorder + partmark + PROTO_ITEM_CMD.
+// PROTO_ITEM_CMD remains opaque until every variable attribute layout is pinned.
 [[nodiscard]] Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView payload);
 [[nodiscard]] ByteVector EncodeRoutedCharacterItemCommand(const RoutedCharacterItemCommand& command);
 
