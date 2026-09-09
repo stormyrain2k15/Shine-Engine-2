@@ -5,6 +5,25 @@
                     " role=" + interaction.role +
                     " arg0=" + interaction.roleArgument);
 
+                if (interaction.role == "StoreManager") {
+                    const auto storageFrames = Protocol::TW2012::BuildNpcStorageOpenFrames();
+                    bool storageOk = true;
+                    for (const auto& storageFrame : storageFrames) {
+                        auto encoded = Protocol::EncodeFrame(storageFrame);
+                        if (!encoded.ok()) {
+                            Log("NPC STORAGE frame encode failed: " + encoded.error());
+                            storageOk = false;
+                            break;
+                        }
+                        connection->Send(encoded.value());
+                    }
+                    if (storageOk) {
+                        Log("NPC STORAGE opened name=" + interaction.sourceName +
+                            " pages=4 retail_order=3,0,1,2");
+                    }
+                    continue;
+                }
+
                 if (interaction.role != "Merchant") {
                     Log("NPC ROLE continuation role=" + interaction.role +
                         " arg0=" + interaction.roleArgument +
