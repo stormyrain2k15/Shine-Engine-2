@@ -134,9 +134,6 @@ int main() {
         }));
     }
 
-    // TW retail success is not a bare ACK. It clears source, paints the
-    // destination with itemId + raw SHINE_ITEM_VAR_STRUCT bytes, then sends
-    // the captured 0x300C success marker 0x0241.
     auto clientCommit = BuildItemRelocateClientCommitFrames(
         0x2404U, 0x1801U, 4500U, ByteVector{0xAAU, 0xBBU, 0xCCU});
     CHECK(clientCommit.ok());
@@ -152,6 +149,68 @@ int main() {
     }
     CHECK(!BuildItemRelocateClientCommitFrames(
         0x2404U, 0x2404U, 4500U, ByteVector{}).ok());
+
+    // Zone must mutate its cache only after Character confirms persistence.
+    // The committed record stays byte-for-byte authoritative except location.
+    PlayerInventoryState commitState(2U, 26U, 3U);
+    RoutedCharacterItemCommand commitItems;
+    commitItems.route = ZoneRouteHeader{2U, 26U};
+    commitItems.packetOrder = 0x80U;
+    commitItems.partMark = 1U;
+    commitItems.items.push_back(MakeItem(
+        0x2404U, 119700781020744192ULL, 4500U,
+        {0x10U, 0x20U, 0x30U, 0x40U, 0x50U}));
+    CHECK(commitState.Apply(commitItems).ok());
+
+    auto committed = commitState.CommitRelocate(0x2404U, 0x1801U);
+    CHECK(committed.ok());
+    CHECK(commitState.size() == 1U);
+    CHECK(commitState.Find(0x2404U) == nullptr);
+    const auto* committedDestination = commitState.Find(0x1801U);
+    CHECK(committedDestination != nullptr);
+    if (committed.ok()) {
+        CHECK(committed.value().location == 0x1801U);
+        CHECK(committed.value().itemRegistrationNumber == 119700781020744192ULL);
+        CHECK(committed.value().itemId == 4500U);
+        CHECK(committed.value().dataSize == 17U);
+        CHECK(committed.value().attributes == ByteVector({
+            0x10U, 0x20U, 0x30U, 0x40U, 0x50U}));
+    }
+    if (committedDestination) {
+        CHECK(committedDestination->location == 0x1801U);
+        CHECK(committedDestination->itemRegistrationNumber == 119700781020744192ULL);
+        CHECK(committedDestination->itemId == 4500U);
+        CHECK(committedDestination->dataSize == 17U);
+        CHECK(committedDestination->attributes == ByteVector({
+            0x10U, 0x20U, 0x30U, 0x40U, 0x50U}));
+    }
+    CHECK(!commitState.CommitRelocate(0x2404U, 0x1802U).ok());
+    CHECK(commitState.Find(0x1801U) != nullptr);
+    CHECK(!commitState.CommitRelocate(0x1801U, 0x1801U).ok());
+    CHECK(commitState.Find(0x1801U) != nullptr);
+
+    PlayerInventoryState occupiedState(2U, 26U, 3U);
+    RoutedCharacterItemCommand occupiedItems;
+    occupiedItems.route = ZoneRouteHeader{2U, 26U};
+    occupiedItems.packetOrder = 0x80U;
+    occupiedItems.partMark = 2U;
+    occupiedItems.items.push_back(MakeItem(
+        0x2404U, 0x1111111111111111ULL, 4500U, {0xAAU}));
+    occupiedItems.items.push_back(MakeItem(
+        0x1801U, 0x2222222222222222ULL, 1750U, {0xBBU}));
+    CHECK(occupiedState.Apply(occupiedItems).ok());
+    CHECK(!occupiedState.CommitRelocate(0x2404U, 0x1801U).ok());
+    CHECK(occupiedState.size() == 2U);
+    CHECK(occupiedState.Find(0x2404U) != nullptr);
+    CHECK(occupiedState.Find(0x1801U) != nullptr);
+    if (occupiedState.Find(0x2404U)) {
+        CHECK(occupiedState.Find(0x2404U)->itemRegistrationNumber ==
+              0x1111111111111111ULL);
+    }
+    if (occupiedState.Find(0x1801U)) {
+        CHECK(occupiedState.Find(0x1801U)->itemRegistrationNumber ==
+              0x2222222222222222ULL);
+    }
 
     CHECK(!PrepareItemRelocate(
         retail, ItemRelocateRequest{0x2405U, 0x1801U}, 6U, 0U).ok());
