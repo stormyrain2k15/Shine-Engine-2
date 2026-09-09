@@ -106,6 +106,7 @@ add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/MidMapCatalog.cpp
     src/TW2012/Zone/NpcInteractionState.cpp
     src/TW2012/Zone/NpcMerchantMenu.cpp
+    src/TW2012/Zone/PlayerInventoryState.cpp
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
     src/TW2012/Zone/WorldInteraction.cpp
