@@ -9,6 +9,23 @@
 
 namespace Shine::TW2012::CharacterService {
 
+enum class ItemRelocateStatus : std::uint8_t {
+    Success,
+    NotFound,
+    OwnerMismatch,
+    DatabaseFailure,
+};
+
+struct DurableItemRelocateRequest {
+    std::uint64_t itemKey{};
+    std::uint32_t ownerFrom{};
+    std::uint32_t ownerTo{};
+    std::uint16_t sourceLocation{};
+    std::uint16_t destinationLocation{};
+    std::uint16_t itemId{};
+    std::uint32_t lot{};
+};
+
 class ICharacterRepository {
 public:
     virtual ~ICharacterRepository() = default;
@@ -24,6 +41,13 @@ public:
 
     virtual Result<Protocol::TW2012::CharacterStateData> LoadState(
         std::int32_t charNo) = 0;
+
+    // Character is the durable item authority. The default keeps older test
+    // repositories/source adapters build-compatible until they opt into the
+    // persistence lane; production SQL overrides this method.
+    virtual ItemRelocateStatus RelocateItem(const DurableItemRelocateRequest&) {
+        return ItemRelocateStatus::DatabaseFailure;
+    }
 };
 
 }
