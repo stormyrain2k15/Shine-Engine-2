@@ -79,6 +79,35 @@ int main() {
             CHECK(failureDecoded.value().lockIndex == 0x0042U);
         }
         CHECK(!DecodeItemDbRelocateFailureAck(ByteVector(9U, 0U)).ok());
+
+        auto correlatedSuccess = ValidateItemDbRelocateReply(request, success);
+        CHECK(correlatedSuccess.ok());
+        if (correlatedSuccess.ok()) {
+            CHECK(correlatedSuccess.value().success);
+            CHECK(correlatedSuccess.value().error == 0U);
+        }
+
+        auto correlatedFailure = ValidateItemDbRelocateReply(request, failure);
+        CHECK(correlatedFailure.ok());
+        if (correlatedFailure.ok()) {
+            CHECK(!correlatedFailure.value().success);
+            CHECK(correlatedFailure.value().error == 0x0247U);
+        }
+
+        auto wrongPlayer = BuildItemDbRelocateSuccessAck(
+            ZoneRouteHeader{0x1235U, 25U}, 0x0042U);
+        CHECK(!ValidateItemDbRelocateReply(request, wrongPlayer).ok());
+        auto wrongCharacter = BuildItemDbRelocateSuccessAck(
+            ZoneRouteHeader{0x1234U, 26U}, 0x0042U);
+        CHECK(!ValidateItemDbRelocateReply(request, wrongCharacter).ok());
+        auto wrongLock = BuildItemDbRelocateSuccessAck(route, 0x0043U);
+        CHECK(!ValidateItemDbRelocateReply(request, wrongLock).ok());
+        CHECK(!ValidateItemDbRelocateReply(
+            request,
+            Frame{kItemDbRelocateSuccessAck.wire, ByteVector(7U, 0U)}).ok());
+        CHECK(!ValidateItemDbRelocateReply(
+            request,
+            Frame{0xFFFFU, {}}).ok());
     }
 
     {
