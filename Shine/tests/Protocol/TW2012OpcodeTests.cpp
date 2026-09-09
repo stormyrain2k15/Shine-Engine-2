@@ -26,6 +26,12 @@ int main() {
     // 2026-09-08 TW retail long-run capture: combat, items, storage, quest,
     // skill cooldown and auction traffic. Names/sizes are cross-checked with
     // the original Fiesta protocol table rather than inferred from opcode order.
+    CHECK(kBriefInfoAbStateChange.wire == 0x1C18);
+    CHECK(kBriefInfoAbStateChangeList.wire == 0x1C19);
+    CHECK(kBattleAbStateSet.wire == 0x2427);
+    CHECK(kBattleAbStateReset.wire == 0x2428);
+    CHECK(kBattleAbStateInform.wire == 0x2429);
+    CHECK(kBattleAbStateInformNoEffect.wire == 0x242A);
     CHECK(kBattleSkillCastSuccessAck.wire == 0x2435);
     CHECK(kBattleSkillObjectCastRequest.wire == 0x2440);
     CHECK(kBattleSkillFieldCastRequest.wire == 0x2441);
