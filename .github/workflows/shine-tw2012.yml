@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - capture/tw2012-bulk-20260908
     paths:
       - 'Shine/**'
       - '.github/workflows/shine-tw2012.yml'
