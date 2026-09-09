@@ -85,6 +85,7 @@ add_library(ShineTW2012CharacterCore STATIC
     src/TW2012/CharacterService/AvatarListHandler.cpp
     src/TW2012/CharacterService/DefaultCharacterData.cpp
     src/TW2012/CharacterService/AvatarCreateHandler.cpp
+    src/TW2012/CharacterService/ItemDbHandler.cpp
 )
 target_link_libraries(ShineTW2012CharacterCore PUBLIC ShineCommon ShineProtocol)
 target_include_directories(ShineTW2012CharacterCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
