@@ -244,6 +244,7 @@ if(WIN32)
     add_executable(ShineTw2012Zone
         src/TW2012/Zone/WorldManagerBootstrapClient.cpp
         src/TW2012/Zone/WorldManagerClient.cpp
+        src/TW2012/Zone/CharacterServiceClient.cpp
         src/TW2012/Zone/Server.cpp
         src/TW2012/Zone/main.cpp
     )
