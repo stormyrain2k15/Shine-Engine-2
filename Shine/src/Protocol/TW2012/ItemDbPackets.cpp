@@ -106,8 +106,8 @@ ByteVector EncodeItemDbOpenStorageRequest(const ItemDbOpenStorageRequest& reques
     auto out = EncodeZoneRouteHeader(request.route);
     out.reserve(kItemDbOpenStoragePayloadSize);
     out.push_back(request.page);
-    out.push_back(request.openType);
     AppendU32(out, request.userRegistrationNumber);
+    out.push_back(request.openType);
     return out;
 }
 
@@ -122,8 +122,8 @@ Result<ItemDbOpenStorageRequest> DecodeItemDbOpenStorageRequest(ByteView payload
     ItemDbOpenStorageRequest request;
     request.route = route.value();
     request.page = payload[kZoneRouteHeaderSize];
-    request.openType = payload[kZoneRouteHeaderSize + 1U];
-    request.userRegistrationNumber = ReadU32(payload, kZoneRouteHeaderSize + 2U);
+    request.userRegistrationNumber = ReadU32(payload, kZoneRouteHeaderSize + 1U);
+    request.openType = payload[kZoneRouteHeaderSize + 5U];
     return Result<ItemDbOpenStorageRequest>::Success(request);
 }
 
@@ -136,7 +136,7 @@ Frame BuildItemDbOpenStorageFailureAck(
 Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView payload) {
     constexpr std::size_t kFixedHeaderSize = kZoneRouteHeaderSize + 3U;
     constexpr std::size_t kRetailTrailerSize = 2U;
-    constexpr std::size_t kMinimumRecordDataSize = 12U; // location + key + itemId
+    constexpr std::size_t kMinimumRecordDataSize = 12U;
 
     if (payload.size() < kFixedHeaderSize + kRetailTrailerSize) {
         return Result<RoutedCharacterItemCommand>::Failure(
