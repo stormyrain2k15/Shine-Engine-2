@@ -73,6 +73,111 @@
                 continue;
             }
 
+            if (frame.opcode == kItemRelocateRequest.wire) {
+                if (!inventoryState || activePlayerHandle == 0U) {
+                    Log("ITEM RELOCATE 0x300B rejected: no authenticated inventory state");
+                    continue;
+                }
+
+                auto clientMove = ParseItemRelocateRequest(frame.payload);
+                if (!clientMove.ok()) {
+                    Log("ITEM RELOCATE 0x300B parse failed: " + clientMove.error());
+                    continue;
+                }
+
+                const auto lockIndex = nextItemLockIndex;
+                ++nextItemLockIndex;
+                if (nextItemLockIndex == 0U) nextItemLockIndex = 1U;
+
+                auto prepared = PrepareItemRelocate(
+                    *inventoryState,
+                    clientMove.value(),
+                    lockIndex,
+                    1U);
+                if (!prepared.ok()) {
+                    Log("ITEM RELOCATE 0x300B prepare failed: " + prepared.error());
+                    continue;
+                }
+
+                const auto* source = inventoryState->Find(prepared.value().sourceLocation);
+                if (!source) {
+                    Log("ITEM RELOCATE internal error: prepared source disappeared");
+                    continue;
+                }
+                const auto sourceSnapshot = *source;
+
+                Log("CHAR ITEMDB TX 0x3428 player=" +
+                    std::to_string(prepared.value().characterRequest.route.playerHandle) +
+                    " charReg=" +
+                    std::to_string(prepared.value().characterRequest.route.registrationNumber) +
+                    " lock=" + std::to_string(lockIndex) +
+                    " key=" + std::to_string(sourceSnapshot.itemRegistrationNumber) +
+                    " item=" + std::to_string(sourceSnapshot.itemId) +
+                    " from=" + std::to_string(prepared.value().sourceLocation) +
+                    " to=" + std::to_string(prepared.value().destinationLocation));
+
+                auto persisted = characterService_->Relocate(prepared.value().characterRequest);
+                if (!persisted.ok()) {
+                    Log("CHAR ITEMDB relocation failed before correlated ACK: " + persisted.error() +
+                        "; Zone cache unchanged");
+                    continue;
+                }
+                if (!persisted.value().success) {
+                    Log("CHAR ITEMDB RX 0x342A error=" +
+                        std::to_string(persisted.value().error) +
+                        " lock=" + std::to_string(lockIndex) +
+                        "; Zone cache unchanged");
+                    continue;
+                }
+
+                auto committed = inventoryState->CommitRelocate(
+                    prepared.value().sourceLocation,
+                    prepared.value().destinationLocation);
+                if (!committed.ok()) {
+                    Log("ITEM RELOCATE cache commit failed after Character 0x3429: " +
+                        committed.error() + "; closing player to force authoritative reload");
+                    connection->Close();
+                    break;
+                }
+
+                auto clientCommit = BuildItemRelocateClientCommitFrames(
+                    prepared.value().sourceLocation,
+                    prepared.value().destinationLocation,
+                    sourceSnapshot.itemId,
+                    sourceSnapshot.attributes);
+                if (!clientCommit.ok()) {
+                    Log("ITEM RELOCATE client commit build failed after persistence: " +
+                        clientCommit.error() + "; closing player");
+                    connection->Close();
+                    break;
+                }
+
+                bool commitSendFailed = false;
+                for (const auto& commitFrame : clientCommit.value()) {
+                    auto encodedCommit = Protocol::EncodeFrame(commitFrame);
+                    if (!encodedCommit.ok()) {
+                        Log("ITEM RELOCATE client commit encode failed: " +
+                            encodedCommit.error());
+                        commitSendFailed = true;
+                        break;
+                    }
+                    connection->Send(encodedCommit.value());
+                    if (!connection->IsOpen()) {
+                        commitSendFailed = true;
+                        break;
+                    }
+                }
+                if (commitSendFailed) {
+                    Log("ITEM RELOCATE client commit send failed after persistence; closing player");
+                    connection->Close();
+                    break;
+                }
+
+                Log("CHAR ITEMDB RX 0x3429 lock=" + std::to_string(lockIndex) +
+                    "; SERVER TX 0x3001/0x3001/0x300C persisted relocation committed");
+                continue;
+            }
+
             if (frame.opcode == kMapLoginComplete.wire) {
                 if (pendingSameZoneMap) {
                     auto complete = ValidateMapLoginComplete(frame.payload);
