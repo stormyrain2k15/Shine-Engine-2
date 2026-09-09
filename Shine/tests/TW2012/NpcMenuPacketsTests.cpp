@@ -65,8 +65,8 @@ int main() {
     }
 
     // The same long capture gives exact plaintext layouts for the high-volume
-    // item and non-AbState skill requests. These are intentionally tested from
-    // raw retail payloads rather than synthetic values.
+    // item and mixed state/non-state skill requests. These are intentionally
+    // tested from raw retail payloads rather than synthetic protocol guesses.
     {
         const ByteVector payload{0xB1U, 0x0DU, 0x32U, 0x00U, 0x00U, 0x00U};
         auto parsed = ParseItemBuyRequest(payload);
@@ -139,6 +139,53 @@ int main() {
         CHECK(cooldown.opcode == 0x4821U);
         CHECK(cooldown.payload == ByteVector({0x77U, 0x0CU, 0x00U, 0x00U, 0x00U, 0x00U}));
     }
+
+    // Karen's retail boss traffic and the Warlock cast stream both exercise
+    // AbStates. KarenWide applies StaRockCantHeal (0x019D), while the recurring
+    // Warlock-side 0x0248 state is kept numeric because this Japan data set does
+    // not contain that newer TW runtime AbState index.
+    {
+        const auto set = BuildBattleAbStateSetFrame(0x0033U, 0x019DU);
+        CHECK(set.opcode == 0x2427U);
+        CHECK(set.payload == ByteVector({0x33U, 0x00U, 0x9DU, 0x01U, 0x00U, 0x00U}));
+
+        const auto reset = BuildBattleAbStateResetFrame(0x0002U, 0x019DU);
+        CHECK(reset.opcode == 0x2428U);
+        CHECK(reset.payload == ByteVector({0x02U, 0x00U, 0x9DU, 0x01U, 0x00U, 0x00U}));
+
+        const auto inform = BuildBattleAbStateInformFrame(0x019DU, 10000U);
+        CHECK(inform.opcode == 0x2429U);
+        CHECK(inform.payload == ByteVector({0x9DU, 0x01U, 0x00U, 0x00U,
+                                           0x10U, 0x27U, 0x00U, 0x00U}));
+    }
+    {
+        const AbStateInformation info{0x0248U, 3000U, 5U};
+        const auto change = BuildBriefInfoAbStateChangeFrame(0x0002U, info);
+        CHECK(change.opcode == 0x1C18U);
+        CHECK(change.payload == ByteVector({
+            0x02U, 0x00U,
+            0x48U, 0x02U, 0x00U, 0x00U,
+            0xB8U, 0x0BU, 0x00U, 0x00U,
+            0x05U, 0x00U, 0x00U, 0x00U}));
+    }
+    {
+        const std::vector<AbStateInformation> infos{
+            {0x00E7U, 5000U, 1U},
+        };
+        auto list = BuildBriefInfoAbStateChangeListFrame(0x0033U, infos);
+        CHECK(list.ok());
+        if (list.ok()) {
+            CHECK(list.value().opcode == 0x1C19U);
+            CHECK(list.value().payload == ByteVector({
+                0x33U, 0x00U, 0x01U,
+                0xE7U, 0x00U, 0x00U, 0x00U,
+                0x88U, 0x13U, 0x00U, 0x00U,
+                0x01U, 0x00U, 0x00U, 0x00U}));
+        }
+        CHECK(!BuildBriefInfoAbStateChangeListFrame(
+            0x0033U, std::vector<AbStateInformation>(256U)).ok());
+    }
+
     {
         const ByteVector payload{
             0x03U,
