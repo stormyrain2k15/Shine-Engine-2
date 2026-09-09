@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -81,6 +82,15 @@ struct SkillFieldCastRequest {
     std::uint32_t y{};
 };
 
+// Retail ABSTATE_INFORMATION is three packed dwords. The state index is kept
+// numeric at this protocol boundary so data sets with newer TW-only states
+// (for example captured state 0x0248) do not require guessed names.
+struct AbStateInformation {
+    std::uint32_t stateId{};
+    std::uint32_t remainingMillis{};
+    std::uint32_t strength{};
+};
+
 // NC_AUCTION_REGISTER_GOOD_REQ is 13 packed bytes in TW2012. The captured
 // transaction is consistent with slot + quantity + 64-bit price and the
 // server immediately removes the registered inventory cell before ACKing.
@@ -103,6 +113,22 @@ struct AuctionRegisterGoodRequest {
 [[nodiscard]] Result<SkillObjectCastRequest> ParseSkillObjectCastRequest(ByteView payload);
 [[nodiscard]] Result<SkillFieldCastRequest> ParseSkillFieldCastRequest(ByteView payload);
 [[nodiscard]] Result<AuctionRegisterGoodRequest> ParseAuctionRegisterGoodRequest(ByteView payload);
+
+[[nodiscard]] Frame BuildBattleAbStateSetFrame(
+    std::uint16_t handle,
+    std::uint32_t stateId);
+[[nodiscard]] Frame BuildBattleAbStateResetFrame(
+    std::uint16_t handle,
+    std::uint32_t stateId);
+[[nodiscard]] Frame BuildBattleAbStateInformFrame(
+    std::uint32_t stateId,
+    std::uint32_t keepMillis);
+[[nodiscard]] Frame BuildBriefInfoAbStateChangeFrame(
+    std::uint16_t handle,
+    const AbStateInformation& info);
+[[nodiscard]] Result<Frame> BuildBriefInfoAbStateChangeListFrame(
+    std::uint16_t handle,
+    std::span<const AbStateInformation> infos);
 
 [[nodiscard]] Frame BuildSkillCastSuccessAck();
 [[nodiscard]] Frame BuildSkillObjectHitStartFrame(
