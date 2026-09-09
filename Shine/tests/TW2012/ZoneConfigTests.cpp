@@ -23,6 +23,8 @@ int main() {
         "player_port = 9120\n"
         "world_manager_host = \"127.0.0.1\"\n"
         "world_manager_port = 9115\n"
+        "character_host = \"127.0.0.2\"\n"
+        "character_port = 9101\n"
         "world_id = 0\n"
         "zone_id = 0\n"
         "shn_data_root = \"../9Data/Hero\"\n",
@@ -34,6 +36,8 @@ int main() {
         CHECK(good.value().playerPort == 9120);
         CHECK(good.value().worldManagerHost == "127.0.0.1");
         CHECK(good.value().worldManagerPort == 9115);
+        CHECK(good.value().characterHost == "127.0.0.2");
+        CHECK(good.value().characterPort == 9101);
         CHECK(good.value().worldId == 0);
         CHECK(good.value().zoneId == 0);
         CHECK(good.value().shnDataRoot == "../9Data/Hero");
@@ -47,6 +51,8 @@ int main() {
         CHECK(defaults.value().playerPort == 9120);
         CHECK(defaults.value().worldManagerHost == "127.0.0.1");
         CHECK(defaults.value().worldManagerPort == 9115);
+        CHECK(defaults.value().characterHost == "127.0.0.1");
+        CHECK(defaults.value().characterPort == 9100);
         CHECK(defaults.value().worldId == 0);
         CHECK(defaults.value().zoneId == 0);
         CHECK(defaults.value().shnDataRoot == "../9Data/Hero");
@@ -56,6 +62,11 @@ int main() {
         "player_port = 70000\n",
         "shine-tw2012-zone-bad-port.toml");
     CHECK(!LoadConfig(badPort).ok());
+
+    auto badCharacterPort = WriteConfig(
+        "character_port = 70000\n",
+        "shine-tw2012-zone-bad-character-port.toml");
+    CHECK(!LoadConfig(badCharacterPort).ok());
 
     auto badWorld = WriteConfig(
         "world_id = 256\n",
@@ -70,6 +81,7 @@ int main() {
     std::filesystem::remove(goodPath);
     std::filesystem::remove(defaultsPath);
     std::filesystem::remove(badPort);
+    std::filesystem::remove(badCharacterPort);
     std::filesystem::remove(badWorld);
     std::filesystem::remove(unknown);
     return FinishTests("TW2012ZoneConfigTests");
