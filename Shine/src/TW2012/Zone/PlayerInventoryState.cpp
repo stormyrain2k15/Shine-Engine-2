@@ -31,6 +31,31 @@ Result<bool> PlayerInventoryState::Apply(
     return Result<bool>::Success(true);
 }
 
+Result<Protocol::TW2012::CharacterItemPacketRecord> PlayerInventoryState::CommitRelocate(
+    std::uint16_t sourceLocation,
+    std::uint16_t destinationLocation) {
+    if (sourceLocation == destinationLocation) {
+        return Result<Protocol::TW2012::CharacterItemPacketRecord>::Failure(
+            "TW2012 inventory relocation source and destination are identical");
+    }
+
+    const auto source = items_.find(sourceLocation);
+    if (source == items_.end()) {
+        return Result<Protocol::TW2012::CharacterItemPacketRecord>::Failure(
+            "TW2012 inventory relocation source is not present in Zone cache");
+    }
+    if (items_.find(destinationLocation) != items_.end()) {
+        return Result<Protocol::TW2012::CharacterItemPacketRecord>::Failure(
+            "TW2012 inventory relocation destination is occupied in Zone cache");
+    }
+
+    auto moved = source->second;
+    moved.location = destinationLocation;
+    items_.erase(source);
+    items_.emplace(destinationLocation, moved);
+    return Result<Protocol::TW2012::CharacterItemPacketRecord>::Success(std::move(moved));
+}
+
 const Protocol::TW2012::CharacterItemPacketRecord* PlayerInventoryState::Find(
     std::uint16_t location) const {
     const auto it = items_.find(location);
