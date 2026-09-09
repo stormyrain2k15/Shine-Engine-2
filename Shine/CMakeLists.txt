@@ -101,6 +101,7 @@ target_compile_features(ShineTW2012GameLogCore PUBLIC cxx_std_20)
 
 add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/Config.cpp
+    src/TW2012/Zone/CharacterServiceHandshake.cpp
     src/TW2012/Zone/MapLoginParameterData.cpp
     src/TW2012/Zone/MidBootstrapSession.cpp
     src/TW2012/Zone/MidMapCatalog.cpp
