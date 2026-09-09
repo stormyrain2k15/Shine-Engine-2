@@ -1,7 +1,5 @@
 #include "Protocol/TW2012/ItemDbPackets.h"
 
-#include "Protocol/TW2012/Opcodes.h"
-
 namespace Shine::Protocol::TW2012 {
 namespace {
 
@@ -108,6 +106,7 @@ ByteVector EncodeItemDbOpenStorageRequest(const ItemDbOpenStorageRequest& reques
     auto out = EncodeZoneRouteHeader(request.route);
     out.reserve(kItemDbOpenStoragePayloadSize);
     out.push_back(request.page);
+    out.push_back(request.openType);
     AppendU32(out, request.userRegistrationNumber);
     return out;
 }
@@ -115,14 +114,16 @@ ByteVector EncodeItemDbOpenStorageRequest(const ItemDbOpenStorageRequest& reques
 Result<ItemDbOpenStorageRequest> DecodeItemDbOpenStorageRequest(ByteView payload) {
     if (payload.size() != kItemDbOpenStoragePayloadSize) {
         return Result<ItemDbOpenStorageRequest>::Failure(
-            "TW2012 ITEMDB OPENSTORAGE payload must be exactly 11 bytes");
+            "TW2012 ITEMDB OPENSTORAGE payload must be exactly 12 bytes");
     }
     auto route = DecodeZoneRouteHeader(payload.first(kZoneRouteHeaderSize));
     if (!route.ok()) return Result<ItemDbOpenStorageRequest>::Failure(route.error());
+
     ItemDbOpenStorageRequest request;
     request.route = route.value();
     request.page = payload[kZoneRouteHeaderSize];
-    request.userRegistrationNumber = ReadU32(payload, kZoneRouteHeaderSize + 1U);
+    request.openType = payload[kZoneRouteHeaderSize + 1U];
+    request.userRegistrationNumber = ReadU32(payload, kZoneRouteHeaderSize + 2U);
     return Result<ItemDbOpenStorageRequest>::Success(request);
 }
 
@@ -133,8 +134,8 @@ Frame BuildItemDbOpenStorageFailureAck(
 }
 
 Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView payload) {
-    constexpr std::size_t kCommandHeaderSize = 3U;
-    if (payload.size() < kZoneRouteHeaderSize + kCommandHeaderSize + kRetailZoneStateTrailerSize) {
+    constexpr std::size_t kCommandHeaderSize = 2U;
+    if (payload.size() < kZoneRouteHeaderSize + kCommandHeaderSize) {
         return Result<RoutedCharacterItemCommand>::Failure(
             "TW2012 routed Character item command is too short");
     }
@@ -147,28 +148,18 @@ Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView pay
     const auto header = kZoneRouteHeaderSize;
     command.packetOrder = payload[header];
     command.partMark = payload[header + 1U];
-    command.itemCount = payload[header + 2U];
-
-    const auto packedBegin = header + kCommandHeaderSize;
-    const auto packedEnd = payload.size() - kRetailZoneStateTrailerSize;
-    command.packedItems.assign(
-        payload.begin() + static_cast<std::ptrdiff_t>(packedBegin),
-        payload.begin() + static_cast<std::ptrdiff_t>(packedEnd));
-    command.trailingBytes.assign(
-        payload.begin() + static_cast<std::ptrdiff_t>(packedEnd),
+    command.itemCommand.assign(
+        payload.begin() + static_cast<std::ptrdiff_t>(header + kCommandHeaderSize),
         payload.end());
     return Result<RoutedCharacterItemCommand>::Success(std::move(command));
 }
 
 ByteVector EncodeRoutedCharacterItemCommand(const RoutedCharacterItemCommand& command) {
     auto out = EncodeZoneRouteHeader(command.route);
-    out.reserve(
-        out.size() + 3U + command.packedItems.size() + command.trailingBytes.size());
+    out.reserve(out.size() + 2U + command.itemCommand.size());
     out.push_back(command.packetOrder);
     out.push_back(command.partMark);
-    out.push_back(command.itemCount);
-    out.insert(out.end(), command.packedItems.begin(), command.packedItems.end());
-    out.insert(out.end(), command.trailingBytes.begin(), command.trailingBytes.end());
+    out.insert(out.end(), command.itemCommand.begin(), command.itemCommand.end());
     return out;
 }
 
