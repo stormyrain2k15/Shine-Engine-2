@@ -115,6 +115,38 @@ Result<AuctionRegisterGoodRequest> ParseAuctionRegisterGoodRequest(ByteView payl
     });
 }
 
+Result<std::array<Frame, 3>> BuildItemRelocateClientCommitFrames(
+    std::uint16_t sourceCell,
+    std::uint16_t destinationCell,
+    std::uint16_t itemId,
+    ByteView rawAttributes) {
+    if (sourceCell == destinationCell) {
+        return Result<std::array<Frame, 3>>::Failure(
+            "TW2012 item relocation source and destination cells must differ");
+    }
+
+    ByteVector clearSource;
+    clearSource.reserve(6U);
+    AppendU16(clearSource, destinationCell);
+    AppendU16(clearSource, sourceCell);
+    AppendU16(clearSource, 0xFFFFU);
+
+    ByteVector paintDestination;
+    paintDestination.reserve(6U + rawAttributes.size());
+    AppendU16(paintDestination, sourceCell);
+    AppendU16(paintDestination, destinationCell);
+    AppendU16(paintDestination, itemId);
+    paintDestination.insert(
+        paintDestination.end(), rawAttributes.begin(), rawAttributes.end());
+
+    std::array<Frame, 3> frames{
+        Frame{kItemCellChange.wire, std::move(clearSource)},
+        Frame{kItemCellChange.wire, std::move(paintDestination)},
+        Frame{kItemRelocateAck.wire, ByteVector{0x41U, 0x02U}},
+    };
+    return Result<std::array<Frame, 3>>::Success(std::move(frames));
+}
+
 Frame BuildBattleAbStateSetFrame(std::uint16_t handle, std::uint32_t stateId) {
     ByteVector payload;
     payload.reserve(6U);
