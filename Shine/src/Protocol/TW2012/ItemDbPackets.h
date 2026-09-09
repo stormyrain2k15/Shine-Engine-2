@@ -9,6 +9,20 @@
 
 namespace Shine::Protocol::TW2012 {
 
+// Target Character binary + target PDB/runtime evidence. These are internal
+// Zone<->Character persistence packets, not the client-facing NC_ITEM lane.
+inline constexpr OpcodeDef kItemDbRelocateRequest       = Define(0x0D28); // wire 0x3428
+inline constexpr OpcodeDef kItemDbRelocateSuccessAck    = Define(0x0D29); // wire 0x3429
+inline constexpr OpcodeDef kItemDbRelocateFailureAck    = Define(0x0D2A); // wire 0x342A
+inline constexpr OpcodeDef kItemDbOpenStorageRequest    = Define(0x0D44); // wire 0x3444
+inline constexpr OpcodeDef kItemDbOpenStorageFailureAck = Define(0x0D45); // wire 0x3445
+inline constexpr OpcodeDef kItemDbOpenStorageAck        = Define(0x0D46); // wire 0x3446
+
+// Target Character's Send_NC_CHAR_ITEM_CMD constructs wire 0x1017. The real
+// WM->Zone handoff captured on TW2012 routes that item body as wire 0x102E.
+inline constexpr OpcodeDef kCharacterDirectItemCommand = Define(0x0417); // target-specific wire 0x1017
+inline constexpr OpcodeDef kCharacterZoneItemCommand   = Define(0x042E); // wire 0x102E
+
 inline constexpr std::size_t kItemDbRelocateBodySize = 28;
 inline constexpr std::size_t kItemDbRelocatePayloadSize = kZoneRouteHeaderSize + kItemDbRelocateBodySize;
 inline constexpr std::size_t kItemDbOpenStoragePayloadSize = 11;
