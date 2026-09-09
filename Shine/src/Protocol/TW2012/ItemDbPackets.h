@@ -24,7 +24,6 @@ inline constexpr std::size_t kItemDbRelocatePayloadSize =
     kZoneRouteHeaderSize + kItemDbRelocateBodySize;
 inline constexpr std::size_t kItemDbOpenStoragePayloadSize = 12;
 
-// ITEM_INVEN is a packed 16-bit location in the target Character binary.
 [[nodiscard]] constexpr std::uint8_t ItemStorageType(std::uint16_t location) noexcept {
     return static_cast<std::uint8_t>((location >> 10U) & 0x3FU);
 }
@@ -51,19 +50,14 @@ struct ItemDbRelocateRequest {
     std::uint32_t fromItemLot{};
 };
 
+// Retail 0x3444: route + page + user registration number + open type.
 struct ItemDbOpenStorageRequest {
     ZoneRouteHeader route;
     std::uint8_t page{};
-    std::uint8_t openType{};
     std::uint32_t userRegistrationNumber{};
+    std::uint8_t openType{};
 };
 
-// PDB: PROTO_ITEMPACKET_TOTAL =
-//   u8 datasize + ITEM_INVEN location + ItemTotalInformation.
-// ItemTotalInformation begins with u64 registration number and then
-// SHINE_ITEM_STRUCT { u16 itemid; SHINE_ITEM_ATTRIBUTE itemattr; }.
-// datasize is the number of bytes after the datasize byte, so each packed
-// record occupies 1 + datasize bytes. itemattr is variable-length on wire.
 struct CharacterItemPacketRecord {
     std::uint8_t dataSize{};
     std::uint16_t location{};
@@ -96,10 +90,6 @@ struct RoutedCharacterItemCommand {
     const ZoneRouteHeader& route,
     std::uint16_t error);
 
-// PDB: PROTO_NC_CHAR_ITEM_CMD = packetorder + partmark + PROTO_ITEM_CMD,
-// where PROTO_ITEM_CMD is u8 numofitem followed by flexible item records.
-// The routed WM->Zone form has a target-era two-byte trailer after the final
-// record; keep it losslessly until its semantic name is proven.
 [[nodiscard]] Result<RoutedCharacterItemCommand> DecodeRoutedCharacterItemCommand(ByteView payload);
 [[nodiscard]] ByteVector EncodeRoutedCharacterItemCommand(const RoutedCharacterItemCommand& command);
 
