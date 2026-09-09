@@ -3,6 +3,7 @@
 #include "Net/TcpConnection.h"
 #include "Net/TcpServer.h"
 #include "TW2012/Data/ZoneContentCatalog.h"
+#include "TW2012/Zone/CharacterServiceClient.h"
 #include "TW2012/Zone/Config.h"
 #include "TW2012/Zone/WorldInteraction.h"
 #include "TW2012/Zone/WorldManagerBootstrapClient.h"
@@ -30,6 +31,7 @@ private:
 
     Config config_;
     std::unique_ptr<WorldManagerBootstrapClient> worldManagerBootstrap_;
+    std::unique_ptr<CharacterServiceClient> characterService_;
     std::unique_ptr<Data::ZoneContentCatalog> zoneContent_;
     std::unique_ptr<GateMapCatalog> gateMaps_;
     std::optional<GateUiStrings> gateUiStrings_;
