@@ -3,6 +3,7 @@
 #include "TW2012/Data/ShnTable.h"
 
 #include <limits>
+#include <utility>
 
 namespace Shine::TW2012::Data {
 
