@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.20)
+project(FiestaClientLogin LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_executable(AccountFrameWorkTests
+    tests/accountframeworktests.cpp
+    ../../src/Protocol/FrameCodec.cpp
+    ../../src/Protocol/TW2012/XorCipher.cpp
+)
+
+target_include_directories(AccountFrameWorkTests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../src"
+)
+
+if(MSVC)
+    target_compile_options(AccountFrameWorkTests PRIVATE /W4)
+else()
+    target_compile_options(AccountFrameWorkTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+enable_testing()
+add_test(NAME AccountFrameWorkTests COMMAND AccountFrameWorkTests)
