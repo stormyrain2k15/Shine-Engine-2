@@ -35,9 +35,8 @@ int main() {
 
     constexpr std::time_t start = 1000;
     constexpr std::time_t end = 2000;
-    constexpr std::time_t cycle = 3600;
     auto schedule = NpcScheduleServer::BuildForTesting({
-        {"EventMerchant", false, start, end, cycle, true},
+        {"EventMerchant", false, start, end, 1U, 1U, true},
     });
 
     CHECK(schedule.Process(999).empty());
@@ -60,7 +59,7 @@ int main() {
     // arrives after an entire window, both transitions occur in the same tick
     // before the next cycle is rolled forward.
     auto delayed = NpcScheduleServer::BuildForTesting({
-        {"LateNpc", false, 1000, 1100, 3600, false},
+        {"LateNpc", false, 1000, 1100, 1U, 1U, false},
     });
     auto both = delayed.Process(1200);
     CHECK(both.size() == 2U);
