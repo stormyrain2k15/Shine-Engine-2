@@ -2,7 +2,7 @@
 
 #include "Common/Result.h"
 #include "Protocol/Frame.h"
-#include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/TW2012/NpcScheduleReactionOpcodes.h"
 
 #include <string_view>
 
