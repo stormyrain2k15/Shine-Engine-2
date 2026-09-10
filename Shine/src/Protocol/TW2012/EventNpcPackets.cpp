@@ -2,6 +2,8 @@
 
 #include "Common/Bytes.h"
 
+#include <utility>
+
 namespace Shine::Protocol::TW2012 {
 
 Result<Frame> BuildEventNpcFrame(Opcode opcode, std::string_view mobIndex) {
