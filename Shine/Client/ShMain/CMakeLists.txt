@@ -5,16 +5,28 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(AccountFrameWorkTests
-    tests/accountframeworktests.cpp
+add_library(FiestaClientCore STATIC
+    accountframework.cpp
+    accountframenet.cpp
     ../../src/Protocol/FrameCodec.cpp
     ../../src/Protocol/TW2012/XorCipher.cpp
 )
 
-target_include_directories(AccountFrameWorkTests PRIVATE
+target_include_directories(FiestaClientCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../src"
 )
+
+if(MSVC)
+    target_compile_options(FiestaClientCore PRIVATE /W4)
+else()
+    target_compile_options(FiestaClientCore PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+add_executable(AccountFrameWorkTests
+    tests/accountframeworktests.cpp
+)
+target_link_libraries(AccountFrameWorkTests PRIVATE FiestaClientCore)
 
 if(MSVC)
     target_compile_options(AccountFrameWorkTests PRIVATE /W4)
