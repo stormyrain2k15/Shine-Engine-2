@@ -25,6 +25,8 @@ add_library(ShineProtocol STATIC
     src/Protocol/TW2012/GameplayPackets.cpp
     src/Protocol/TW2012/BriefInfoPackets.cpp
     src/Protocol/TW2012/NpcMenuPackets.cpp
+    src/Protocol/TW2012/NpcActionPackets.cpp
+    src/Protocol/TW2012/EventNpcPackets.cpp
     src/Protocol/TW2012/ZoneS2SPackets.cpp
     src/Protocol/TW2012/S2SPackets.cpp
     src/Protocol/TW2012/S2SCaptureTrace.cpp
@@ -42,6 +44,8 @@ add_library(ShineTW2012Data STATIC
     src/TW2012/Data/WorldSpawnCatalog.cpp
     src/TW2012/Data/NpcCommerceCatalog.cpp
     src/TW2012/Data/NpcDialogCatalog.cpp
+    src/TW2012/Data/NpcReactionCatalog.cpp
+    src/TW2012/Data/NpcScheduleCatalog.cpp
     src/TW2012/Data/ZoneOwnershipCatalog.cpp
     src/TW2012/Data/ZoneContentCatalog.cpp
 )
@@ -73,8 +77,9 @@ add_library(ShineTW2012WorldCore STATIC
     src/TW2012/WorldManager/CharacterServiceHandshake.cpp
     src/TW2012/WorldManager/AvatarCreateBridge.cpp
     src/TW2012/WorldManager/CharacterLoginBridge.cpp
+    src/TW2012/WorldManager/NpcScheduleServer.cpp
 )
-target_link_libraries(ShineTW2012WorldCore PUBLIC ShineCommon ShineProtocol)
+target_link_libraries(ShineTW2012WorldCore PUBLIC ShineCommon ShineProtocol ShineTW2012Data)
 target_include_directories(ShineTW2012WorldCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(ShineTW2012WorldCore PUBLIC cxx_std_20)
 
@@ -104,6 +109,7 @@ add_library(ShineTW2012ZoneCore STATIC
     src/TW2012/Zone/MidMapCatalog.cpp
     src/TW2012/Zone/NpcInteractionState.cpp
     src/TW2012/Zone/NpcMerchantMenu.cpp
+    src/TW2012/Zone/NpcReactionState.cpp
     src/TW2012/Zone/PlayerSession.cpp
     src/TW2012/Zone/ShnFileChecksum.cpp
     src/TW2012/Zone/WorldInteraction.cpp
