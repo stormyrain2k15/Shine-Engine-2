@@ -68,6 +68,10 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) return Result<Config>::Failure("invalid login_world_port");
             config.loginWorldPort = static_cast<std::uint16_t>(parsed.value());
+        } else if (key == "login_s2s_port") {
+            auto parsed = parseNumber();
+            if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) return Result<Config>::Failure("invalid login_s2s_port");
+            config.loginS2SPort = static_cast<std::uint16_t>(parsed.value());
         } else if (key == "world_id") {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() > 255U) return Result<Config>::Failure("invalid world_id");

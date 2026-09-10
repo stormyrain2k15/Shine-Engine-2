@@ -7,6 +7,7 @@
 #include "TW2012/Login/WorldManagerS2SSession.h"
 
 #include <array>
+#include <chrono>
 #include <iomanip>
 #include <sstream>
 #include <thread>
@@ -30,6 +31,22 @@ std::string Opcode(std::uint16_t opcode) {
         << static_cast<unsigned>(opcode);
     return out.str();
 }
+
+std::uint32_t AckKey(const Protocol::TW2012::WillLoginRequest& request) {
+    const auto slot = Protocol::TW2012::FoldTransferValidation(request.validation);
+    return (static_cast<std::uint32_t>(request.clientHandle) << 11U) |
+           static_cast<std::uint32_t>(slot & 0x07FFU);
+}
+
+bool SameRequest(
+    const Protocol::TW2012::WillLoginRequest& left,
+    const Protocol::TW2012::WillLoginRequest& right) {
+    return left.clientHandle == right.clientHandle &&
+           left.worldId == right.worldId &&
+           left.userNo == right.userNo &&
+           left.userId == right.userId &&
+           left.validation == right.validation;
+}
 }
 
 WorldManagerS2SHub::WorldManagerS2SHub(
@@ -41,7 +58,9 @@ WorldManagerS2SHub::WorldManagerS2SHub(
       port_(port),
       server_(bindAddress_, port_),
       diagnostics_(std::move(diagnostics)),
-      populationSink_(std::move(populationSink)) {}
+      populationSink_(std::move(populationSink)),
+      randState_(static_cast<std::uint32_t>(
+          std::chrono::high_resolution_clock::now().time_since_epoch().count())) {}
 
 void WorldManagerS2SHub::Run() {
     Log("native WM S2S accepting on " + bindAddress_ + ':' + std::to_string(port_));
@@ -55,20 +74,133 @@ void WorldManagerS2SHub::Run() {
 
         const auto connectionId = nextConnectionId_.fetch_add(1);
         Log("LOGIN-WM-S2S conn=" + std::to_string(connectionId) + " accepted");
-        std::thread([this, connectionId, connection = std::move(accepted).value()]() mutable {
-            ServeConnection(connectionId, std::move(connection));
+        std::shared_ptr<Net::TcpConnection> connection(std::move(accepted).value());
+        std::thread([this, connectionId, connection]() {
+            ServeConnection(connectionId, connection);
         }).detach();
+    }
+}
+
+std::uint16_t WorldManagerS2SHub::AllocateTransferSlot(std::uint8_t worldId) {
+    std::lock_guard lock(channelsMutex_);
+    auto& counter = transferCounters_[worldId];
+    counter = static_cast<std::uint16_t>(
+        (static_cast<std::uint32_t>(counter) + 1U) %
+        Protocol::TW2012::kWorldTransferSlotCount);
+    return counter;
+}
+
+std::array<Byte, Protocol::TW2012::kWillLoginValidationWidth>
+WorldManagerS2SHub::MakeValidation(std::uint16_t slot) {
+    std::lock_guard lock(randMutex_);
+    return Protocol::TW2012::GenerateTransferValidation(slot, randState_);
+}
+
+std::optional<ByteVector> WorldManagerS2SHub::PrepareTransfer(
+    std::uint8_t worldId,
+    std::uint16_t clientHandle,
+    std::uint32_t userNo,
+    std::string_view userId) {
+    using namespace Protocol::TW2012;
+
+    std::shared_ptr<Channel> channel;
+    {
+        std::lock_guard lock(channelsMutex_);
+        const auto it = channels_.find(worldId);
+        if (it == channels_.end()) return std::nullopt;
+        channel = it->second;
+    }
+    if (!channel->active.load() || !channel->connection->IsOpen()) return std::nullopt;
+
+    const auto slot = AllocateTransferSlot(worldId);
+    const auto validation = MakeValidation(slot);
+    const WillLoginRequest request{
+        .clientHandle = clientHandle,
+        .worldId = worldId,
+        .userNo = userNo,
+        .userId = PackLoginUserId(userId),
+        .validation = validation,
+    };
+    const auto key = AckKey(request);
+
+    auto encoded = Protocol::EncodeFrame(Protocol::Frame{
+        kWillLoginRequest.wire,
+        EncodeWillLoginRequest(request),
+    });
+    if (!encoded.ok()) return std::nullopt;
+
+    {
+        std::lock_guard ackLock(channel->ackMutex);
+        channel->acks.erase(key);
+    }
+    {
+        std::lock_guard sendLock(channel->sendMutex);
+        if (!channel->active.load() || !channel->connection->IsOpen()) return std::nullopt;
+        channel->connection->Send(encoded.value());
+    }
+    if (!channel->connection->IsOpen()) return std::nullopt;
+
+    std::unique_lock ackLock(channel->ackMutex);
+    const bool ready = channel->ackCv.wait_for(
+        ackLock,
+        std::chrono::seconds(2),
+        [&]() {
+            return channel->acks.contains(key) ||
+                   !channel->active.load() ||
+                   !channel->connection->IsOpen();
+        });
+    if (!ready || !channel->active.load() || !channel->connection->IsOpen()) {
+        channel->acks.erase(key);
+        return std::nullopt;
+    }
+
+    const auto it = channel->acks.find(key);
+    if (it == channel->acks.end()) return std::nullopt;
+    const auto ack = it->second;
+    channel->acks.erase(it);
+    ackLock.unlock();
+
+    if (!ack.ok || !SameRequest(ack.request, request)) return std::nullopt;
+
+    return ByteVector(validation.begin(), validation.end());
+}
+
+void WorldManagerS2SHub::RegisterChannel(const std::shared_ptr<Channel>& channel) {
+    std::shared_ptr<Channel> old;
+    {
+        std::lock_guard lock(channelsMutex_);
+        const auto it = channels_.find(channel->worldId);
+        if (it != channels_.end()) old = it->second;
+        channels_[channel->worldId] = channel;
+        channel->active.store(true);
+    }
+    if (old && old != channel) {
+        old->active.store(false);
+        old->ackCv.notify_all();
+    }
+}
+
+void WorldManagerS2SHub::UnregisterChannel(const std::shared_ptr<Channel>& channel) {
+    channel->active.store(false);
+    channel->ackCv.notify_all();
+    std::lock_guard lock(channelsMutex_);
+    const auto it = channels_.find(channel->worldId);
+    if (it != channels_.end() && it->second == channel) {
+        channels_.erase(it);
     }
 }
 
 void WorldManagerS2SHub::ServeConnection(
     std::uint64_t connectionId,
-    std::unique_ptr<Net::TcpConnection> connection) {
+    std::shared_ptr<Net::TcpConnection> connection) {
     using namespace Protocol::TW2012;
 
     const auto log = [this, connectionId](const std::string& message) {
         Log("LOGIN-WM-S2S conn=" + std::to_string(connectionId) + ' ' + message);
     };
+
+    auto channel = std::make_shared<Channel>();
+    channel->connection = connection;
 
     WorldManagerS2SSession session;
     auto ready = session.OnAccepted();
@@ -115,6 +247,7 @@ void WorldManagerS2SHub::ServeConnection(
             if (probe.status == Protocol::FrameProbeStatus::Invalid) {
                 log("S2S frame rejected: " + probe.error);
                 connection->Close();
+                UnregisterChannel(channel);
                 return;
             }
 
@@ -129,22 +262,58 @@ void WorldManagerS2SHub::ServeConnection(
             if (!frame.ok()) {
                 log("S2S frame decode failed: " + frame.error());
                 connection->Close();
+                UnregisterChannel(channel);
                 return;
             }
 
             Log(FormatS2SFrameTrace("LOGIN-WM-S2S", connectionId, frame.value(), rawFrame));
+
+            if (session.authenticated() && frame.value().opcode == kWillLoginAck.wire) {
+                auto ack = DecodeWillLoginAck(frame.value().payload);
+                if (!ack.ok()) {
+                    log("WILLLOGIN_ACK decode failed: " + ack.error());
+                    connection->Close();
+                    UnregisterChannel(channel);
+                    return;
+                }
+                if (ack.value().request.worldId != channel->worldId) {
+                    log("WILLLOGIN_ACK world mismatch");
+                    connection->Close();
+                    UnregisterChannel(channel);
+                    return;
+                }
+                const auto ackSlot = FoldTransferValidation(ack.value().request.validation);
+                if (ackSlot >= kWorldTransferSlotCount) {
+                    log("WILLLOGIN_ACK validation slot out of range");
+                    connection->Close();
+                    UnregisterChannel(channel);
+                    return;
+                }
+                const auto key = AckKey(ack.value().request);
+                {
+                    std::lock_guard ackLock(channel->ackMutex);
+                    channel->acks[key] = ack.value();
+                }
+                channel->ackCv.notify_all();
+                log("WILLLOGIN_ACK clienthandle=" +
+                    std::to_string(ack.value().request.clientHandle) +
+                    " ok=" + std::to_string(ack.value().ok ? 1 : 0));
+                continue;
+            }
 
             const bool wasAuthenticated = session.authenticated();
             auto response = session.OnFrame(frame.value());
             if (!response.ok()) {
                 log("S2S protocol rejected: " + response.error());
                 connection->Close();
+                UnregisterChannel(channel);
                 return;
             }
 
             if (!wasAuthenticated && session.authenticated()) {
                 const auto& identity = session.remoteIdentity();
                 if (identity.has_value()) {
+                    channel->worldId = identity->worldId;
                     log("S2S REQ from server=" + std::to_string(identity->serverId) +
                         " world=" + std::to_string(identity->worldId) +
                         " zone=" + std::to_string(identity->zoneId));
@@ -157,6 +326,7 @@ void WorldManagerS2SHub::ServeConnection(
                 if (!userCount.ok() || !identity.has_value()) {
                     log("NC_MISC_USER_COUNT_CMD state unavailable after validation");
                     connection->Close();
+                    UnregisterChannel(channel);
                     return;
                 }
                 if (populationSink_) {
@@ -194,12 +364,21 @@ void WorldManagerS2SHub::ServeConnection(
             if (!encoded.ok()) {
                 log("S2S response encode failed: " + encoded.error());
                 connection->Close();
+                UnregisterChannel(channel);
                 return;
             }
-            connection->Send(encoded.value());
-            if (!connection->IsOpen()) return;
+            {
+                std::lock_guard sendLock(channel->sendMutex);
+                connection->Send(encoded.value());
+            }
+            if (!connection->IsOpen()) {
+                UnregisterChannel(channel);
+                return;
+            }
 
             if (response.value()->opcode == kS2SConnectionAck.wire) {
+                // Do not publish the channel until the ACK is actually on the wire.
+                RegisterChannel(channel);
                 log("S2S ACK sent raw=" + Hex(encoded.value()) + "; session authenticated");
             } else if (response.value()->opcode == kS2SHeartbeatAck.wire) {
                 log("S2S HEARTBEAT_ACK sent raw=" + Hex(encoded.value()));
@@ -210,6 +389,7 @@ void WorldManagerS2SHub::ServeConnection(
     if (session.authenticated() && populationSink_ && session.remoteIdentity().has_value()) {
         populationSink_(session.remoteIdentity()->worldId, 0, 0);
     }
+    UnregisterChannel(channel);
     log("S2S peer disconnected");
 }
 

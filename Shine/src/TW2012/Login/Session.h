@@ -21,7 +21,8 @@ public:
             const WorldDirectory& worlds,
             std::uint16_t xorPosition,
             DiagnosticSink diagnostics = {},
-            IWorldTransferBroker* transfers = nullptr);
+            IWorldTransferBroker* transfers = nullptr,
+            std::uint16_t clientHandle = 0);
 
     void OnConnected();
     void OnTransportBytesReceived(std::size_t bytes);
@@ -29,6 +30,7 @@ public:
 
     [[nodiscard]] bool authenticated() const noexcept { return authenticated_; }
     [[nodiscard]] std::uint32_t accountId() const noexcept { return accountId_; }
+    [[nodiscard]] std::uint16_t clientHandle() const noexcept { return clientHandle_; }
 
 private:
     void HandleLogin(const Protocol::Frame& frame);
@@ -44,9 +46,11 @@ private:
     std::uint16_t xorPosition_{};
     DiagnosticSink diagnostics_;
     IWorldTransferBroker* transfers_{};
+    std::uint16_t clientHandle_{};
     bool connected_{false};
     bool authenticated_{false};
     bool closed_{false};
     std::uint32_t accountId_{};
+    std::string authenticatedUserId_;
 };
 }

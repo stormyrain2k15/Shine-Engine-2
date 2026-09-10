@@ -33,6 +33,14 @@ std::uint16_t Server::MakeXorPosition() {
     return static_cast<std::uint16_t>(distribution(generator));
 }
 
+std::uint16_t Server::AllocateClientHandle() {
+    for (;;) {
+        const auto value = nextClientHandle_.fetch_add(1);
+        const auto handle = static_cast<std::uint16_t>(value & 0xFFFFU);
+        if (handle != 0xFFFFU) return handle;
+    }
+}
+
 Server::Server(const Config& config, IAccountRepository& accounts)
     : accounts_(accounts),
       worlds_(BuildWorldDirectory(config)),
@@ -49,6 +57,12 @@ Server::Server(const Config& config, IAccountRepository& accounts)
           config.controlBindAddress,
           config.controlPort,
           worlds_,
+          [this](std::uint8_t worldId,
+                 std::uint16_t clientHandle,
+                 std::uint32_t userNo,
+                 std::string_view userId) {
+              return worldS2S_.PrepareTransfer(worldId, clientHandle, userNo, userId);
+          },
           [this](const std::string& message) { Log(message); }),
       server_(config.bindAddress, config.port) {}
 
@@ -72,6 +86,7 @@ void Server::Run() {
 void Server::Serve(std::unique_ptr<Net::TcpConnection> connection) {
     try {
         const auto xorPosition = MakeXorPosition();
+        const auto clientHandle = AllocateClientHandle();
         Protocol::TW2012::TW2012InboundFrameStream inbound(xorPosition);
         Session session(
             *connection,
@@ -79,7 +94,8 @@ void Server::Serve(std::unique_ptr<Net::TcpConnection> connection) {
             worlds_,
             xorPosition,
             [this](const std::string& message) { Log(message); },
-            &worldControl_);
+            &worldControl_,
+            clientHandle);
 
         session.OnConnected();
         if (!connection->IsOpen()) return;

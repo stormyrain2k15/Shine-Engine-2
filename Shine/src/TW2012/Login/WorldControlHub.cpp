@@ -2,38 +2,20 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
-#include <iomanip>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 namespace Shine::TW2012::Login {
-namespace {
-std::string HexGuid(ByteView guid) {
-    std::ostringstream text;
-    text << std::hex << std::uppercase << std::setfill('0');
-    for (const auto byte : guid) {
-        text << std::setw(2) << static_cast<unsigned>(byte);
-    }
-    return text.str();
-}
-
-bool IsHexGuid(std::string_view value) {
-    if (value.size() != Protocol::TW2012::kWorldTransferGuidWidth * 2) return false;
-    return std::all_of(value.begin(), value.end(), [](unsigned char ch) {
-        return (ch >= '0' && ch <= '9') ||
-               (ch >= 'a' && ch <= 'f') ||
-               (ch >= 'A' && ch <= 'F');
-    });
-}
-}
 
 WorldControlHub::WorldControlHub(std::string bindAddress,
                                  std::uint16_t port,
                                  WorldDirectory& worlds,
+                                 NativeTransferSink nativeTransfer,
                                  DiagnosticSink diagnostics)
     : server_(std::move(bindAddress), port),
       worlds_(worlds),
+      nativeTransfer_(std::move(nativeTransfer)),
       diagnostics_(std::move(diagnostics)) {}
 
 void WorldControlHub::Run() {
@@ -56,44 +38,25 @@ std::optional<WorldEndpoint> WorldControlHub::FindWorld(std::uint8_t worldId) {
     return it->second->endpoint;
 }
 
-bool WorldControlHub::PrepareTransfer(
+std::optional<ByteVector> WorldControlHub::PrepareTransfer(
     std::uint8_t worldId,
-    std::uint32_t accountId,
-    ByteView guid) {
-    if (guid.size() != Protocol::TW2012::kWorldTransferGuidWidth) return false;
-
-    std::shared_ptr<Channel> channel;
+    std::uint16_t clientHandle,
+    std::uint32_t userNo,
+    std::string_view userId) {
     {
         std::lock_guard lock(mutex_);
         const auto it = channels_.find(worldId);
-        if (it == channels_.end()) return false;
-        channel = it->second;
+        if (it == channels_.end() || !it->second->connection->IsOpen()) return std::nullopt;
     }
-    if (!channel->connection->IsOpen()) return false;
+    if (!nativeTransfer_) return std::nullopt;
 
-    const auto guidHex = HexGuid(guid);
-    const std::string line = "TRANSFER " + std::to_string(accountId) + ' ' +
-        guidHex + "\n";
-    {
-        std::lock_guard sendLock(channel->sendMutex);
-        channel->connection->Send(ByteView(
-            reinterpret_cast<const Byte*>(line.data()), line.size()));
+    auto validation = nativeTransfer_(worldId, clientHandle, userNo, userId);
+    if (validation) {
+        Log("prepared native transfer world=" + std::to_string(worldId) +
+            " userNo=" + std::to_string(userNo) +
+            " clienthandle=" + std::to_string(clientHandle));
     }
-    if (!channel->connection->IsOpen()) return false;
-
-    std::unique_lock readyLock(channel->readyMutex);
-    const bool ready = channel->readyCv.wait_for(
-        readyLock,
-        std::chrono::seconds(2),
-        [&]() {
-            return channel->readyGuids.contains(guidHex) || !channel->connection->IsOpen();
-        });
-    if (!ready || !channel->connection->IsOpen()) return false;
-    channel->readyGuids.erase(guidHex);
-
-    Log("prepared transfer world=" + std::to_string(worldId) +
-        " account=" + std::to_string(accountId));
-    return true;
+    return validation;
 }
 
 void WorldControlHub::Serve(std::shared_ptr<Net::TcpConnection> connection) {
@@ -124,7 +87,6 @@ void WorldControlHub::Serve(std::shared_ptr<Net::TcpConnection> connection) {
 
     if (registered) {
         worlds_.SetStatus(registered->endpoint.worldId, Protocol::TW2012::WorldStatus::Offline);
-        registered->readyCv.notify_all();
         std::lock_guard lock(mutex_);
         const auto it = channels_.find(registered->endpoint.worldId);
         if (it != channels_.end() && it->second == registered) {
@@ -141,21 +103,8 @@ bool WorldControlHub::HandleLine(
     const std::shared_ptr<Net::TcpConnection>& connection,
     std::shared_ptr<Channel>& registered) {
     if (registered) {
-        std::istringstream input(line);
-        std::string command;
-        std::string guidHex;
-        std::string extra;
-        if (!(input >> command >> guidHex) || (input >> extra) ||
-            command != "READY" || !IsHexGuid(guidHex)) {
-            Log("invalid world control line after registration");
-            return false;
-        }
-        {
-            std::lock_guard readyLock(registered->readyMutex);
-            registered->readyGuids.insert(guidHex);
-        }
-        registered->readyCv.notify_all();
-        return true;
+        Log("unexpected world control data after registration; native transfer uses Login-WM S2S");
+        return false;
     }
 
     std::istringstream input(line);

@@ -63,7 +63,8 @@ int main() {
     {
         std::ofstream out(path, std::ios::trunc);
         out << "login_address = \"127.0.0.1\"\n"
-            << "login_world_port = 9015\n"
+            << "login_world_port = 9017\n"
+            << "login_s2s_port = 9015\n"
             << "world_id = 0\n"
             << "status = 2\n"
             << "player_bind_address = \"127.0.0.1\"\n"
@@ -79,7 +80,8 @@ int main() {
     auto config = LoadConfig(path);
     CHECK(config.ok());
     if (config.ok()) {
-        CHECK(config.value().loginWorldPort == 9015);
+        CHECK(config.value().loginWorldPort == 9017);
+        CHECK(config.value().loginS2SPort == 9015);
         CHECK(config.value().worldId == 0);
         CHECK(config.value().status == 2);
         CHECK(config.value().playerHost == "127.0.0.1");
@@ -96,7 +98,7 @@ int main() {
     {
         std::ofstream out(path, std::ios::trunc);
         out << "login_address = \"127.0.0.1\"\n"
-            << "login_world_port = 9015\n"
+            << "login_world_port = 9017\n"
             << "world_id = 0\n"
             << "status = 2\n"
             << "player_bind_address = \"127.0.0.1\"\n"
@@ -107,6 +109,7 @@ int main() {
     config = LoadConfig(path);
     CHECK(config.ok());
     if (config.ok()) {
+        CHECK(config.value().loginS2SPort == 9015);
         CHECK(config.value().suppressGameTimeAck);
         CHECK(config.value().zoneHost == "127.0.0.1");
         CHECK(config.value().zonePort == 9120);
@@ -180,15 +183,51 @@ int main() {
     CHECK(!malformedReady.ready());
 
     TransferRegistry transfers;
-    const auto guid = OracleTransferGuid();
-    CHECK(transfers.Add(6, guid));
+    std::uint32_t randState = 0x5A3C5A5FU;
+    const auto validation = GenerateTransferValidation(1, randState);
+    CHECK(Shine::ByteVector(validation.begin(), validation.end()) == OracleTransferGuid());
+    const WillLoginRequest transfer{
+        .clientHandle = 7,
+        .worldId = 0,
+        .userNo = 6,
+        .userId = PackLoginUserId("test"),
+        .validation = validation,
+    };
+    const LoginWorldRequest loginWorld{
+        .userId = transfer.userId,
+        .validation = transfer.validation,
+    };
+    CHECK(transfers.Add(transfer));
     CHECK(transfers.size() == 1);
-    CHECK(transfers.Find(guid).value_or(0) == 6);
-    CHECK(transfers.Consume(guid).value_or(0) == 6);
+    CHECK(transfers.Find(loginWorld).value_or(0) == 6);
+
+    auto wrongUser = loginWorld;
+    wrongUser.userId[0] = 'X';
+    CHECK(!transfers.Consume(wrongUser).has_value());
+    CHECK(transfers.size() == 1);
+
+    CHECK(transfers.Consume(loginWorld).value_or(0) == 6);
     CHECK(transfers.size() == 0);
-    CHECK(!transfers.Consume(guid).has_value());
-    CHECK(!transfers.Add(0, guid));
-    CHECK(!transfers.Add(6, Shine::ByteVector(63, 0)));
+    CHECK(!transfers.Consume(loginWorld).has_value());
+
+    std::uint32_t secondState = 123;
+    const auto replacementValidation = GenerateTransferValidation(1, secondState);
+    const WillLoginRequest replacement{
+        .clientHandle = 8,
+        .worldId = 0,
+        .userNo = 9,
+        .userId = PackLoginUserId("other"),
+        .validation = replacementValidation,
+    };
+    CHECK(transfers.Add(transfer));
+    CHECK(transfers.Add(replacement));
+    CHECK(transfers.size() == 1);
+    const LoginWorldRequest replacementLogin{
+        .userId = replacement.userId,
+        .validation = replacement.validation,
+    };
+    CHECK(transfers.Consume(replacementLogin).value_or(0) == 9);
+    CHECK(!transfers.Find(loginWorld).has_value());
 
     return FinishTests("TW2012WorldManagerTests");
 }

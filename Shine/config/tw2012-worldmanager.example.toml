@@ -1,5 +1,6 @@
 login_address = "127.0.0.1"
 login_world_port = 9017
+login_s2s_port = 9015
 world_id = 0
 status = 6
 player_bind_address = "127.0.0.1"

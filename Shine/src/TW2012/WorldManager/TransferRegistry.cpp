@@ -1,42 +1,57 @@
 #include "TW2012/WorldManager/TransferRegistry.h"
 
-#include "Protocol/TW2012/LoginPackets.h"
+#include <algorithm>
 
 namespace Shine::TW2012::WorldManager {
-namespace {
-ByteVector CopyGuid(ByteView guid) {
-    return ByteVector(guid.begin(), guid.end());
-}
+using namespace Protocol::TW2012;
+
+bool TransferRegistry::Matches(
+    const WillLoginRequest& stored,
+    const LoginWorldRequest& request) noexcept {
+    return stored.userId == request.userId &&
+           stored.validation == request.validation;
 }
 
-bool TransferRegistry::Add(std::uint32_t accountId, ByteView guid) {
-    if (accountId == 0 || guid.size() != Protocol::TW2012::kWorldTransferGuidWidth) return false;
+bool TransferRegistry::Add(const WillLoginRequest& request) {
+    if (request.userNo == 0) return false;
+    const auto slot = FoldTransferValidation(request.validation);
+    if (slot >= kWorldTransferSlotCount) return false;
+
     std::lock_guard lock(mutex_);
-    transfers_[CopyGuid(guid)] = accountId;
+    transfers_[slot] = request;
     return true;
 }
 
-std::optional<std::uint32_t> TransferRegistry::Find(ByteView guid) const {
-    if (guid.size() != Protocol::TW2012::kWorldTransferGuidWidth) return std::nullopt;
+std::optional<std::uint32_t> TransferRegistry::Find(
+    const LoginWorldRequest& request) const {
+    const auto slot = FoldTransferValidation(request.validation);
+    if (slot >= kWorldTransferSlotCount) return std::nullopt;
+
     std::lock_guard lock(mutex_);
-    const auto it = transfers_.find(CopyGuid(guid));
-    if (it == transfers_.end()) return std::nullopt;
-    return it->second;
+    const auto& stored = transfers_[slot];
+    if (!stored || !Matches(*stored, request)) return std::nullopt;
+    return stored->userNo;
 }
 
-std::optional<std::uint32_t> TransferRegistry::Consume(ByteView guid) {
-    if (guid.size() != Protocol::TW2012::kWorldTransferGuidWidth) return std::nullopt;
+std::optional<std::uint32_t> TransferRegistry::Consume(
+    const LoginWorldRequest& request) {
+    const auto slot = FoldTransferValidation(request.validation);
+    if (slot >= kWorldTransferSlotCount) return std::nullopt;
+
     std::lock_guard lock(mutex_);
-    const auto it = transfers_.find(CopyGuid(guid));
-    if (it == transfers_.end()) return std::nullopt;
-    const auto accountId = it->second;
-    transfers_.erase(it);
-    return accountId;
+    auto& stored = transfers_[slot];
+    if (!stored || !Matches(*stored, request)) return std::nullopt;
+
+    const auto userNo = stored->userNo;
+    stored.reset();
+    return userNo;
 }
 
 std::size_t TransferRegistry::size() const {
     std::lock_guard lock(mutex_);
-    return transfers_.size();
+    return static_cast<std::size_t>(std::count_if(
+        transfers_.begin(), transfers_.end(),
+        [](const auto& transfer) { return transfer.has_value(); }));
 }
 
 }

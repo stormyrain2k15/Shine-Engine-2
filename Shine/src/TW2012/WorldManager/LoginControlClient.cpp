@@ -1,35 +1,54 @@
 #include "TW2012/WorldManager/LoginControlClient.h"
 
 #include "Net/TcpClient.h"
+#include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/LoginPackets.h"
+#include "Protocol/TW2012/S2SPackets.h"
 
 #include <array>
 #include <chrono>
-#include <optional>
-#include <sstream>
 #include <thread>
+#include <utility>
 
 namespace Shine::TW2012::WorldManager {
 namespace {
-int HexNibble(char ch) {
-    if (ch >= '0' && ch <= '9') return ch - '0';
-    if (ch >= 'a' && ch <= 'f') return 10 + ch - 'a';
-    if (ch >= 'A' && ch <= 'F') return 10 + ch - 'A';
-    return -1;
+
+Result<Protocol::Frame> ReceiveFrame(
+    Net::TcpConnection& connection,
+    ByteVector& pending,
+    std::array<Byte, 8192>& receiveBuffer) {
+    for (;;) {
+        const auto probe = Protocol::ProbeFrame(pending);
+        if (probe.status == Protocol::FrameProbeStatus::Invalid) {
+            return Result<Protocol::Frame>::Failure("Login S2S frame rejected: " + probe.error);
+        }
+        if (probe.status == Protocol::FrameProbeStatus::Ready) {
+            ByteVector raw(
+                pending.begin(),
+                pending.begin() + static_cast<std::ptrdiff_t>(probe.totalBytes));
+            pending.erase(
+                pending.begin(),
+                pending.begin() + static_cast<std::ptrdiff_t>(probe.totalBytes));
+            return Protocol::DecodeFrame(raw);
+        }
+
+        auto received = connection.Receive(receiveBuffer);
+        if (!received.ok()) return Result<Protocol::Frame>::Failure(received.error());
+        if (received.value() == 0) return Result<Protocol::Frame>::Failure("Login S2S disconnected");
+        pending.insert(
+            pending.end(),
+            receiveBuffer.begin(),
+            receiveBuffer.begin() + static_cast<std::ptrdiff_t>(received.value()));
+    }
 }
 
-std::optional<ByteVector> DecodeGuidHex(std::string_view value) {
-    if (value.size() != Protocol::TW2012::kWorldTransferGuidWidth * 2) return std::nullopt;
-    ByteVector guid;
-    guid.reserve(Protocol::TW2012::kWorldTransferGuidWidth);
-    for (std::size_t i = 0; i < value.size(); i += 2) {
-        const int high = HexNibble(value[i]);
-        const int low = HexNibble(value[i + 1]);
-        if (high < 0 || low < 0) return std::nullopt;
-        guid.push_back(static_cast<Byte>((high << 4) | low));
-    }
-    return guid;
+bool SendFrame(Net::TcpConnection& connection, const Protocol::Frame& frame) {
+    auto encoded = Protocol::EncodeFrame(frame);
+    if (!encoded.ok()) return false;
+    connection.Send(encoded.value());
+    return connection.IsOpen();
 }
+
 }
 
 LoginControlClient::LoginControlClient(
@@ -39,6 +58,11 @@ LoginControlClient::LoginControlClient(
     : config_(config), transfers_(transfers), diagnostics_(std::move(diagnostics)) {}
 
 void LoginControlClient::Run() {
+    std::thread([this]() { RunRegistration(); }).detach();
+    RunNativeS2S();
+}
+
+void LoginControlClient::RunRegistration() {
     for (;;) {
         auto connected = Net::ConnectTcp(config_.loginAddress, config_.loginWorldPort);
         if (!connected.ok()) {
@@ -63,55 +87,109 @@ void LoginControlClient::Run() {
             " player=" + config_.playerHost + ':' + std::to_string(config_.playerPort));
 
         std::array<Byte, 1024> buffer{};
-        std::string pending;
         while (connection->IsOpen()) {
             auto received = connection->Receive(buffer);
             if (!received.ok() || received.value() == 0) break;
-            pending.append(reinterpret_cast<const char*>(buffer.data()), received.value());
-            if (pending.size() > 4096) break;
-            std::size_t newline = 0;
-            while ((newline = pending.find('\n')) != std::string::npos) {
-                std::string line = pending.substr(0, newline);
-                pending.erase(0, newline + 1);
-                if (!line.empty() && line.back() == '\r') line.pop_back();
-                if (!HandleLine(line, *connection)) {
-                    connection->Close();
-                    break;
-                }
-            }
+            Log("unexpected Login control payload after native WILLLOGIN migration");
         }
         Log("Login control disconnected; retrying");
         std::this_thread::sleep_for(std::chrono::seconds(1));
     }
 }
 
-bool LoginControlClient::HandleLine(
-    const std::string& line,
-    Net::TcpConnection& connection) {
-    std::istringstream input(line);
-    std::string command;
-    unsigned long account = 0;
-    std::string guidHex;
-    std::string extra;
-    if (!(input >> command >> account >> guidHex) || (input >> extra) ||
-        command != "TRANSFER" || account == 0 || account > 0xFFFFFFFFUL) {
-        Log("invalid Login control line");
-        return false;
+void LoginControlClient::RunNativeS2S() {
+    using namespace Protocol::TW2012;
+
+    for (;;) {
+        auto connected = Net::ConnectTcp(config_.loginAddress, config_.loginS2SPort);
+        if (!connected.ok()) {
+            Log("Login native S2S connect failed: " + connected.error());
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            continue;
+        }
+        auto connection = std::move(connected).value();
+        ByteVector pending;
+        std::array<Byte, 8192> receiveBuffer{};
+
+        auto ready = ReceiveFrame(*connection, pending, receiveBuffer);
+        if (!ready.ok() || ready.value().opcode != kS2SConnectionReady.wire ||
+            !ready.value().payload.empty()) {
+            Log("Login native S2S expected 0x0801 RDY");
+            connection->Close();
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            continue;
+        }
+
+        const S2SConnectionRequest request{
+            .echoData = 0,
+            .serverToId = 4,
+            .serverFromId = 5,
+            .serverFromWorldNum = config_.worldId,
+            .serverFromZoneNum = 0,
+        };
+        if (!SendFrame(*connection, Protocol::Frame{
+                kS2SConnectionRequest.wire,
+                EncodeS2SConnectionRequest(request)})) {
+            Log("Login native S2S connection request send failed");
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            continue;
+        }
+
+        auto ack = ReceiveFrame(*connection, pending, receiveBuffer);
+        if (!ack.ok() || ack.value().opcode != kS2SConnectionAck.wire ||
+            ack.value().payload != EncodeS2SConnectionAck(0)) {
+            Log("Login native S2S expected 0x0803 ACK");
+            connection->Close();
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            continue;
+        }
+        Log("Login native S2S authenticated world=" + std::to_string(config_.worldId));
+
+        while (connection->IsOpen()) {
+            auto frame = ReceiveFrame(*connection, pending, receiveBuffer);
+            if (!frame.ok()) break;
+
+            if (frame.value().opcode == kS2SHeartbeatRequest.wire) {
+                if (!frame.value().payload.empty() ||
+                    !SendFrame(*connection, Protocol::Frame{kS2SHeartbeatAck.wire, {}})) {
+                    connection->Close();
+                    break;
+                }
+                continue;
+            }
+            if (frame.value().opcode == kS2SHeartbeatAck.wire) {
+                if (!frame.value().payload.empty()) connection->Close();
+                continue;
+            }
+            if (frame.value().opcode == kWillLoginRequest.wire) {
+                auto willLogin = DecodeWillLoginRequest(frame.value().payload);
+                if (!willLogin.ok() || willLogin.value().worldId != config_.worldId) {
+                    Log("invalid native WILLLOGIN request");
+                    connection->Close();
+                    break;
+                }
+
+                const bool stored = transfers_.Add(willLogin.value());
+                if (!SendFrame(*connection, Protocol::Frame{
+                        kWillLoginAck.wire,
+                        EncodeWillLoginAck(willLogin.value(), stored)})) {
+                    connection->Close();
+                    break;
+                }
+                Log("native WILLLOGIN userNo=" + std::to_string(willLogin.value().userNo) +
+                    " clienthandle=" + std::to_string(willLogin.value().clientHandle) +
+                    " ok=" + std::to_string(stored ? 1 : 0));
+                continue;
+            }
+
+            Log("Login native S2S unknown opcode=" + std::to_string(frame.value().opcode) +
+                "; preserved without guessed response");
+        }
+
+        connection->Close();
+        Log("Login native S2S disconnected; retrying");
+        std::this_thread::sleep_for(std::chrono::seconds(1));
     }
-
-    const auto guid = DecodeGuidHex(guidHex);
-    if (!guid || !transfers_.Add(static_cast<std::uint32_t>(account), *guid)) {
-        Log("invalid Login transfer GUID");
-        return false;
-    }
-
-    const std::string ready = "READY " + guidHex + "\n";
-    connection.Send(ByteView(
-        reinterpret_cast<const Byte*>(ready.data()), ready.size()));
-    if (!connection.IsOpen()) return false;
-
-    Log("prepared player transfer account=" + std::to_string(account));
-    return true;
 }
 
 void LoginControlClient::Log(const std::string& message) const {

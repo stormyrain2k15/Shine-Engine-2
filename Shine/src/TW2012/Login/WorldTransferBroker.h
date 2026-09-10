@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace Shine::TW2012::Login {
 
@@ -20,10 +21,11 @@ public:
     virtual ~IWorldTransferBroker() = default;
 
     [[nodiscard]] virtual std::optional<WorldEndpoint> FindWorld(std::uint8_t worldId) = 0;
-    virtual bool PrepareTransfer(
+    [[nodiscard]] virtual std::optional<ByteVector> PrepareTransfer(
         std::uint8_t worldId,
-        std::uint32_t accountId,
-        ByteView guid) = 0;
+        std::uint16_t clientHandle,
+        std::uint32_t userNo,
+        std::string_view userId) = 0;
 };
 
 }

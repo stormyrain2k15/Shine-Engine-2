@@ -60,15 +60,60 @@ int main() {
     {
         const auto guid = OracleTransferGuid();
         ByteVector payload(18, 0);
+        const std::string user = "test";
+        std::copy(user.begin(), user.end(), payload.begin());
         payload.insert(payload.end(), guid.begin(), guid.end());
         CHECK(payload.size() == 82);
 
         auto parsed = ParseLoginWorldRequest(payload);
         CHECK(parsed.ok());
-        if (parsed.ok()) CHECK(parsed.value() == guid);
+        if (parsed.ok()) {
+            CHECK(parsed.value().userId == PackLoginUserId("test"));
+            CHECK(ByteVector(parsed.value().validation.begin(), parsed.value().validation.end()) == guid);
+        }
 
         CHECK(!ParseLoginWorldRequest(ByteVector(81, 0)).ok());
         CHECK(!ParseLoginWorldRequest(ByteVector(83, 0)).ok());
+    }
+
+    {
+        std::uint32_t randState = 0x5A3C5A5FU;
+        const auto validation = GenerateTransferValidation(1, randState);
+        const auto oracle = OracleTransferGuid();
+        CHECK(ByteVector(validation.begin(), validation.end()) == oracle);
+        CHECK(FoldTransferValidation(validation) == 1);
+        CHECK(kWillLoginRequest.wire == 0x0C0D);
+        CHECK(kWillLoginAck.wire == 0x0C0E);
+
+        const WillLoginRequest request{
+            .clientHandle = 0x1234,
+            .worldId = 0,
+            .userNo = 6,
+            .userId = PackLoginUserId("test"),
+            .validation = validation,
+        };
+        const auto encoded = EncodeWillLoginRequest(request);
+        CHECK(encoded.size() == kWillLoginRequestPayloadSize);
+        auto decoded = DecodeWillLoginRequest(encoded);
+        CHECK(decoded.ok());
+        if (decoded.ok()) {
+            CHECK(decoded.value().clientHandle == request.clientHandle);
+            CHECK(decoded.value().worldId == request.worldId);
+            CHECK(decoded.value().userNo == request.userNo);
+            CHECK(decoded.value().userId == request.userId);
+            CHECK(decoded.value().validation == request.validation);
+        }
+
+        const auto ack = EncodeWillLoginAck(request, true);
+        CHECK(ack.size() == kWillLoginAckPayloadSize);
+        auto decodedAck = DecodeWillLoginAck(ack);
+        CHECK(decodedAck.ok());
+        if (decodedAck.ok()) {
+            CHECK(decodedAck.value().ok);
+            CHECK(decodedAck.value().request.validation == request.validation);
+        }
+        CHECK(!DecodeWillLoginRequest(ByteVector(88, 0)).ok());
+        CHECK(!DecodeWillLoginAck(ByteVector(89, 0)).ok());
     }
 
     {

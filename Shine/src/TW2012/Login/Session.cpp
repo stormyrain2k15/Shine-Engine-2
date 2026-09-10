@@ -22,15 +22,6 @@ std::string HexBytes(const ByteVector& bytes) {
     }
     return text.str();
 }
-
-ByteVector MakeTransferGuid() {
-    // Exact 32-ushort (64-byte) GUID emitted by the compiled TW2012 Login oracle.
-    return ByteVector{
-        0x8F,0x08,0x81,0x7B,0x59,0x63,0x7C,0x7A,0x02,0x57,0xD0,0x71,0xB3,0x0D,0xD1,0x3C,
-        0x17,0x10,0x95,0x79,0x98,0x43,0xCC,0x00,0x6B,0x2B,0x0A,0x29,0x23,0x0B,0xA8,0x19,
-        0x9B,0x3E,0x69,0x51,0x7C,0x7A,0x80,0x67,0xAA,0x01,0xB9,0x01,0x59,0x7F,0xC0,0x10,
-        0xA3,0x72,0xE7,0x2B,0xC5,0x3F,0xDA,0x6F,0x7F,0x5C,0x18,0x20,0x21,0x78,0x3F,0x57};
-}
 }
 
 Session::Session(Net::IConnection& connection,
@@ -38,13 +29,15 @@ Session::Session(Net::IConnection& connection,
                  const WorldDirectory& worlds,
                  std::uint16_t xorPosition,
                  DiagnosticSink diagnostics,
-                 IWorldTransferBroker* transfers)
+                 IWorldTransferBroker* transfers,
+                 std::uint16_t clientHandle)
     : connection_(connection),
       accounts_(accounts),
       worlds_(worlds),
       xorPosition_(xorPosition),
       diagnostics_(std::move(diagnostics)),
-      transfers_(transfers) {}
+      transfers_(transfers),
+      clientHandle_(clientHandle) {}
 
 void Session::OnConnected() {
     if (connected_ || closed_) {
@@ -115,8 +108,9 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
     auto identity = parsed.value();
     Log("TW2012 login request user=" + identity.username);
 
-    // The compiled TW2012 Login oracle logs the four fixed-width launcher fields,
-    // then replaces the authentication username/password locals with test/test.
+    // Preserve the compiled TW2012 compatibility path until credential cleanup
+    // is recovered separately. The effective authenticated userid is therefore
+    // the same buffer carried into native WILLLOGIN.
     identity.username = "test";
     identity.serial = "test";
 
@@ -131,6 +125,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
         }
         if (SendFrame(kLoginAck.wire, std::move(payload).value())) {
             accountId_ = result.accountId;
+            authenticatedUserId_ = identity.username;
             authenticated_ = true;
             Log("authentication accepted account=" + std::to_string(accountId_));
             Log("world list sent count=" + std::to_string(liveWorlds.size()));
@@ -158,6 +153,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
 
     authenticated_ = false;
     accountId_ = 0;
+    authenticatedUserId_.clear();
     if (SendFrame(kLoginFailAck.wire, EncodeLoginError(error))) Log("authentication rejected");
 }
 
@@ -182,14 +178,18 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         return;
     }
 
-    const auto guid = MakeTransferGuid();
-    if (!transfers_->PrepareTransfer(worldId, accountId_, guid)) {
-        CloseProtocol("failed to prepare world transfer");
+    const auto validation = transfers_->PrepareTransfer(
+        worldId,
+        clientHandle_,
+        accountId_,
+        authenticatedUserId_);
+    if (!validation || validation->size() != kWillLoginValidationWidth) {
+        CloseProtocol("failed to prepare native world transfer");
         return;
     }
 
     auto payload = EncodeWorldSelectAck(
-        endpoint->status, endpoint->host, endpoint->playerPort, guid);
+        endpoint->status, endpoint->host, endpoint->playerPort, *validation);
     if (!payload.ok()) {
         CloseProtocol("live world endpoint cannot be encoded");
         return;
@@ -233,4 +233,5 @@ void Session::CloseProtocol(const std::string& reason) {
 void Session::Log(const std::string& message) const {
     if (diagnostics_) diagnostics_(message);
 }
+
 }

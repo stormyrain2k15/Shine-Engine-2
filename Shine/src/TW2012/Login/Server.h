@@ -7,6 +7,7 @@
 #include "TW2012/Login/WorldDirectory.h"
 #include "TW2012/Login/WorldManagerS2SHub.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -21,6 +22,7 @@ public:
 private:
     static WorldDirectory BuildWorldDirectory(const Config& config);
     static std::uint16_t MakeXorPosition();
+    std::uint16_t AllocateClientHandle();
     void Serve(std::unique_ptr<Net::TcpConnection> connection);
     void Log(const std::string& message);
 
@@ -29,6 +31,7 @@ private:
     WorldManagerS2SHub worldS2S_;
     WorldControlHub worldControl_;
     Net::TcpServer server_;
+    std::atomic<std::uint32_t> nextClientHandle_{0};
     std::mutex logMutex_;
 };
 }

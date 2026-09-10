@@ -11,6 +11,7 @@ namespace Shine::TW2012::WorldManager {
 struct Config {
     std::string loginAddress{"127.0.0.1"};
     std::uint16_t loginWorldPort{9017};
+    std::uint16_t loginS2SPort{9015};
     std::uint8_t worldId{0};
     std::uint8_t status{2};
     std::string playerBindAddress{"127.0.0.1"};

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Net/TcpConnection.h"
 #include "TW2012/WorldManager/Config.h"
 #include "TW2012/WorldManager/TransferRegistry.h"
 
@@ -20,7 +19,8 @@ public:
     void Run();
 
 private:
-    bool HandleLine(const std::string& line, Net::TcpConnection& connection);
+    void RunRegistration();
+    void RunNativeS2S();
     void Log(const std::string& message) const;
 
     Config config_;
