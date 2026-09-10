@@ -1,0 +1,20 @@
+name: TW2012 Client Login TDD
+
+on:
+  push:
+    paths:
+      - 'Shine/Client/ShMain/**'
+      - '.github/workflows/tw2012-client-login-tdd.yml'
+  workflow_dispatch:
+
+jobs:
+  client-login:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure client slice
+        run: cmake -S Shine/Client/ShMain -B build-client
+      - name: Build client slice
+        run: cmake --build build-client --config Release --parallel 2
+      - name: Run client tests
+        run: ctest --test-dir build-client --output-on-failure
