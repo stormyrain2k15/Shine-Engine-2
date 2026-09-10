@@ -2,6 +2,7 @@
 
 #include "Common/Bytes.h"
 #include "Protocol/Frame.h"
+#include "Protocol/TW2012/NpcScheduleReactionOpcodes.h"
 
 #include <cstdint>
 
