@@ -37,7 +37,12 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
 }
 
 Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
-    cipher.Apply(encoded);
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
     auto decoded = Shine::Protocol::DecodeFrame(encoded);
     CHECK(decoded.ok());
     return std::move(decoded).value();
@@ -82,6 +87,7 @@ void TestCharacterSelectionContinuesWorldCipher() {
     CHECK(charSelect.SelectSlot(2));
     CHECK(charSelect.state() == CharSelectState::AwaitingLoginAck);
     CHECK(writes.size() == 2);
+    CHECK(writes[1][0] == 3);
 
     auto request = DecodeClientFrame(writes[1], verifier);
     CHECK(request.opcode == kCharacterLoginRequest.wire);
@@ -129,7 +135,7 @@ void TestCharacterLoginFailureIsPreserved() {
     CHECK(!charSelect.error().empty());
 }
 
-}
+} // namespace
 
 int main() {
     TestCharacterSelectionContinuesWorldCipher();
