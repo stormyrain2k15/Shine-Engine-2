@@ -168,6 +168,32 @@ void TestSeedSendsLoginWorldAndParsesRoster() {
     CHECK(framework.avatars()[0].y == 200);
 }
 
+void TestWorldManagerNetCarriesCipherPastLoginWorld() {
+    const auto transfer = MakeTransfer();
+    std::vector<ByteVector> writes;
+    LoginWorldNetFrameWork framework(transfer, [&](ByteView bytes) {
+        writes.emplace_back(bytes.begin(), bytes.end());
+    });
+
+    framework.OnConnected();
+    const auto worldNet = framework.worldMgrNet();
+    CHECK(worldNet != nullptr);
+
+    constexpr std::uint16_t seed = 91;
+    XorCipher verifier(seed);
+    framework.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(seed)));
+    CHECK(writes.size() == 1);
+
+    auto loginWorld = DecodeClientFrame(writes[0], verifier);
+    CHECK(loginWorld.opcode == kLoginWorldRequest.wire);
+
+    CHECK(worldNet->SendFrame(kCharacterLoginRequest.wire, ByteVector{2}));
+    CHECK(writes.size() == 2);
+    auto charLogin = DecodeClientFrame(writes[1], verifier);
+    CHECK(charLogin.opcode == kCharacterLoginRequest.wire);
+    CHECK(charLogin.payload == ByteVector({2}));
+}
+
 void TestFragmentedSeedFrame() {
     const auto transfer = MakeTransfer();
     std::vector<ByteVector> writes;
@@ -212,6 +238,7 @@ void TestMalformedRosterFails() {
 int main() {
     TestTransferSeam();
     TestSeedSendsLoginWorldAndParsesRoster();
+    TestWorldManagerNetCarriesCipherPastLoginWorld();
     TestFragmentedSeedFrame();
     TestMalformedRosterFails();
     std::cout << "LOGIN_WORLD_NET_FRAMEWORK_TESTS=PASS\n";
