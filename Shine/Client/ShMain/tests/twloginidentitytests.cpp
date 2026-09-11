@@ -1,3 +1,4 @@
+#include "accountframework.h"
 #include "twloginidentity.h"
 
 #include "Protocol/TW2012/LoginPackets.h"
@@ -57,12 +58,24 @@ void TestTwIdentityDoesNotInventSidOrCredentials() {
     CHECK(identity.value().sid.empty());
 }
 
+void TestAccountFrameworkAcceptsTwIdentityObject() {
+    AccountFrameWork account([](Shine::ByteView) {});
+    TwLoginIdentity identity;
+    identity.username = "127.0.0.1";
+    identity.serial = "-u";
+    identity.uid = "testtest";
+
+    CHECK(!account.TryUserLogin(identity));
+    CHECK(account.state() == AccountState::Failed);
+}
+
 } // namespace
 
 int main() {
     TestRetailBatchMapsToObservedTwLoginFields();
     TestCompatibilityFieldsRespectTwWireWidths();
     TestTwIdentityDoesNotInventSidOrCredentials();
+    TestAccountFrameworkAcceptsTwIdentityObject();
     std::cout << "TW_LOGIN_IDENTITY_TESTS=PASS\n";
     return 0;
 }
