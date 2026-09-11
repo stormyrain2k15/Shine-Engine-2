@@ -57,7 +57,7 @@ int main() {
         CHECK(decodedTime.value().isDst == -1);
     }
     CHECK(!DecodeTimeFromWorld(
-        ByteView(timeFromWorld.data(), timeFromWorld.size() - 1)).ok());
+        Shine::ByteView(timeFromWorld.data(), timeFromWorld.size() - 1)).ok());
 
     const auto serverTimeNotify =
         EncodeServerTimeNotify(serverTime, static_cast<std::int8_t>(-8));
