@@ -6,9 +6,21 @@ GameFrameWork::GameFrameWork(
     std::shared_ptr<Net> zoneNet,
     std::shared_ptr<Net> worldMgrNet,
     Shine::Protocol::TW2012::MapLoginAck mapLogin)
+    : GameFrameWork(
+          std::move(zoneNet),
+          std::move(worldMgrNet),
+          std::move(mapLogin),
+          {}) {}
+
+GameFrameWork::GameFrameWork(
+    std::shared_ptr<Net> zoneNet,
+    std::shared_ptr<Net> worldMgrNet,
+    Shine::Protocol::TW2012::MapLoginAck mapLogin,
+    std::vector<Shine::Protocol::Frame> deferredWorldFrames)
     : m_spZoneNet(std::move(zoneNet)),
       m_spWorldMgrNet(std::move(worldMgrNet)),
-      mapLogin_(std::move(mapLogin)) {
+      mapLogin_(std::move(mapLogin)),
+      worldMgrFrames_(std::move(deferredWorldFrames)) {
     if (!m_spZoneNet || !m_spWorldMgrNet) {
         Fail("GameFrameWork requires both Zone and WorldManager Net objects");
     }
