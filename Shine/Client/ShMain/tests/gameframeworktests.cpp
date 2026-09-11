@@ -1,0 +1,139 @@
+#include "GameFrameWork.h"
+
+#include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/TW2012/XorCipher.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <vector>
+
+namespace {
+
+using Shine::ByteVector;
+using Shine::ByteView;
+using Shine::Protocol::Frame;
+using Shine::Protocol::TW2012::XorCipher;
+using namespace Shine::Protocol::TW2012;
+
+#define CHECK(expr)                                                                            \
+    do {                                                                                       \
+        if (!(expr)) {                                                                         \
+            std::cerr << "CHECK failed: " #expr " at " << __FILE__ << ':' << __LINE__ << '\n'; \
+            std::exit(1);                                                                      \
+        }                                                                                      \
+    } while (false)
+
+ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
+    auto encoded = Shine::Protocol::EncodeFrame(Frame{opcode, std::move(payload)});
+    CHECK(encoded.ok());
+    return std::move(encoded).value();
+}
+
+Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
+    cipher.Apply(encoded);
+    auto decoded = Shine::Protocol::DecodeFrame(encoded);
+    CHECK(decoded.ok());
+    return std::move(decoded).value();
+}
+
+Shine::Protocol::TW2012::MapLoginAck MakeMapLogin() {
+    Shine::Protocol::TW2012::MapLoginAck ack;
+    ack.characterHandle = 0x77;
+    ack.x = 123456;
+    ack.y = 654321;
+    for (std::size_t i = 0; i < ack.parameterData.size(); ++i) {
+        ack.parameterData[i] = static_cast<unsigned char>((i * 3U) & 0xFFU);
+    }
+    return ack;
+}
+
+void TestOwnsBothLiveNetworksAndMapState() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    const auto mapLogin = MakeMapLogin();
+
+    GameFrameWork game(zoneNet, worldNet, mapLogin);
+
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.ZoneNetShared() == zoneNet);
+    CHECK(game.WorldMgrNetShared() == worldNet);
+    CHECK(game.characterHandle() == mapLogin.characterHandle);
+    CHECK(game.x() == mapLogin.x);
+    CHECK(game.y() == mapLogin.y);
+    CHECK(game.parameterData() == mapLogin.parameterData);
+}
+
+void TestZoneAndWorldCipherStreamsRemainIndependent() {
+    std::vector<ByteVector> zoneWrites;
+    std::vector<ByteVector> worldWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([&](ByteView bytes) {
+        worldWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+
+    constexpr std::uint16_t zoneSeed = 19;
+    constexpr std::uint16_t worldSeed = 233;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+    CHECK(worldNet->SetXorPosition(worldSeed));
+
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+    CHECK(game.ZoneNetShared()->SendFrame(kNpcEndOfTrade.wire, {}));
+    CHECK(game.WorldMgrNetShared()->SendFrame(
+        kCharacterOptionShortcutSizeRequest.wire,
+        ByteVector{0x34, 0x12}));
+
+    CHECK(zoneWrites.size() == 1);
+    CHECK(worldWrites.size() == 1);
+
+    XorCipher zoneVerifier(zoneSeed);
+    XorCipher worldVerifier(worldSeed);
+    const auto zoneFrame = DecodeClientFrame(zoneWrites[0], zoneVerifier);
+    const auto worldFrame = DecodeClientFrame(worldWrites[0], worldVerifier);
+
+    CHECK(zoneFrame.opcode == kNpcEndOfTrade.wire);
+    CHECK(zoneFrame.payload.empty());
+    CHECK(worldFrame.opcode == kCharacterOptionShortcutSizeRequest.wire);
+    CHECK(worldFrame.payload == ByteVector({0x34, 0x12}));
+}
+
+void TestPostLoginServerFramesDispatchWithoutRendering() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoMob.wire, ByteVector{1, 2, 3, 4}));
+    game.ProcessWorldMgrNetMsg(ServerFrame(
+        kCharacterOptionShortcutSizeAck.wire,
+        ByteVector{5, 6}));
+
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.zoneFrames().size() == 1);
+    CHECK(game.zoneFrames()[0].opcode == kBriefInfoMob.wire);
+    CHECK(game.zoneFrames()[0].payload == ByteVector({1, 2, 3, 4}));
+    CHECK(game.worldMgrFrames().size() == 1);
+    CHECK(game.worldMgrFrames()[0].opcode == kCharacterOptionShortcutSizeAck.wire);
+    CHECK(game.worldMgrFrames()[0].payload == ByteVector({5, 6}));
+}
+
+void TestMissingNetworkFails() {
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(nullptr, worldNet, MakeMapLogin());
+    CHECK(game.state() == GameFrameWorkState::Failed);
+    CHECK(!game.error().empty());
+}
+
+} // namespace
+
+int main() {
+    TestOwnsBothLiveNetworksAndMapState();
+    TestZoneAndWorldCipherStreamsRemainIndependent();
+    TestPostLoginServerFramesDispatchWithoutRendering();
+    TestMissingNetworkFails();
+    std::cout << "GAME_FRAMEWORK_TESTS=PASS\n";
+    return 0;
+}
