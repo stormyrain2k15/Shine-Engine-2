@@ -16,6 +16,14 @@ enum class GameFrameWorkState {
     Failed,
 };
 
+enum class PostHandoffWorldOptionsState {
+    NotStarted,
+    AwaitingShortcutSizeAck,
+    AwaitingWindowPositionAck,
+    AwaitingAuxAck,
+    Complete,
+};
+
 class GameFrameWork {
 public:
     GameFrameWork(
@@ -41,7 +49,13 @@ public:
     [[nodiscard]] std::uint32_t y() const noexcept { return mapLogin_.y; }
     [[nodiscard]] const auto& parameterData() const noexcept { return mapLogin_.parameterData; }
     [[nodiscard]] bool postHandoffWorldOptionsRequested() const noexcept {
-        return postHandoffWorldOptionsRequested_;
+        return postHandoffWorldOptionsState_ != PostHandoffWorldOptionsState::NotStarted;
+    }
+    [[nodiscard]] bool postHandoffWorldOptionsComplete() const noexcept {
+        return postHandoffWorldOptionsState_ == PostHandoffWorldOptionsState::Complete;
+    }
+    [[nodiscard]] PostHandoffWorldOptionsState postHandoffWorldOptionsState() const noexcept {
+        return postHandoffWorldOptionsState_;
     }
 
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& zoneFrames() const noexcept {
@@ -53,13 +67,16 @@ public:
     [[nodiscard]] const std::string& error() const noexcept { return error_; }
 
 private:
+    void HandlePostHandoffWorldOptionFrame(const Shine::Protocol::Frame& frame);
+    bool SendWorldFrame(std::uint16_t opcode);
     void Fail(std::string message);
 
     std::shared_ptr<Net> m_spZoneNet;
     std::shared_ptr<Net> m_spWorldMgrNet;
     Shine::Protocol::TW2012::MapLoginAck mapLogin_;
     GameFrameWorkState state_{GameFrameWorkState::Active};
-    bool postHandoffWorldOptionsRequested_{};
+    PostHandoffWorldOptionsState postHandoffWorldOptionsState_{
+        PostHandoffWorldOptionsState::NotStarted};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
