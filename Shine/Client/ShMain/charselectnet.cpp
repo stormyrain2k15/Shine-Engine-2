@@ -1,6 +1,7 @@
 #include "charselectframework.h"
 
 #include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/TW2012/ZonePackets.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -117,11 +118,21 @@ void CharSelectFrameWork::On_NC_CHAR_LOGIN_ACK(const Shine::Protocol::Frame& fra
         return;
     }
 
+    const auto selected = std::find_if(avatars_.begin(), avatars_.end(), [this](const auto& avatar) {
+        return avatar.slot == *selectedSlot_ && avatar.charNo == *selectedCharNo_;
+    });
+    if (selected == avatars_.end() || selected->name.empty()) {
+        Fail("selected character is missing from current roster");
+        return;
+    }
+
     ZoneTransfer transfer;
     transfer.host = ReadFixedAscii(frame.payload, 0, 16);
     transfer.port = ReadU16LE(frame.payload, 16);
     transfer.slot = *selectedSlot_;
     transfer.charNo = *selectedCharNo_;
+    transfer.worldManagerHandle = sessionHandle_;
+    transfer.characterId = selected->name.substr(0, kMapLoginCharacterIdSize);
 
     if (transfer.host.empty() || transfer.port == 0) {
         Fail("TW2012 CHAR_LOGIN_ACK contains an invalid Zone endpoint");
