@@ -1,16 +1,8 @@
 #pragma once
 
 #include "Common/Result.h"
+#include "Protocol/TW2012/LoginPackets.h"
 #include "launchoptions.h"
 
-#include <string>
-
-struct TwLoginIdentity {
-    std::string username;
-    std::string serial;
-    std::string uid;
-    std::string sid;
-};
-
-[[nodiscard]] Shine::Result<TwLoginIdentity> BuildTwLoginIdentity(
+[[nodiscard]] Shine::Result<Shine::Protocol::TW2012::TwLoginIdentity> BuildTwLoginIdentity(
     const LaunchOptions& options);
