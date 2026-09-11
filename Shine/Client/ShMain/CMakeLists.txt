@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(FiestaClientCore STATIC
     accountframework.cpp
     accountframenet.cpp
+    launchoptions.cpp
     loginworldnetframework.cpp
     charselectnet.cpp
     zoneloginnetframework.cpp
