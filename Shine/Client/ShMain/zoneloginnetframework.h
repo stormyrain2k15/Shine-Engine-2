@@ -15,6 +15,7 @@ enum class ZoneLoginState {
     AwaitingSeed,
     AwaitingMapLoginAck,
     MapLoginAccepted,
+    MapLoginCompleteSent,
     Failed,
 };
 
@@ -48,6 +49,7 @@ private:
     void On_NC_MAP_LOGIN_ACK(const Shine::Protocol::Frame& frame);
 
     bool NcMapLoginReq();
+    bool NcMapLoginComplete();
     void Fail(std::string message);
 
     ZoneTransfer transfer_;
