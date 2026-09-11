@@ -9,6 +9,7 @@ add_library(FiestaClientCore STATIC
     accountframework.cpp
     accountframenet.cpp
     launchoptions.cpp
+    twloginidentity.cpp
     loginworldnetframework.cpp
     charselectnet.cpp
     zoneloginnetframework.cpp
