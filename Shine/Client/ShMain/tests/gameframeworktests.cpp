@@ -4,6 +4,7 @@
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/XorCipher.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -33,7 +34,12 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
 }
 
 Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
-    cipher.Apply(encoded);
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
     auto decoded = Shine::Protocol::DecodeFrame(encoded);
     CHECK(decoded.ok());
     return std::move(decoded).value();
@@ -89,6 +95,8 @@ void TestZoneAndWorldCipherStreamsRemainIndependent() {
 
     CHECK(zoneWrites.size() == 1);
     CHECK(worldWrites.size() == 1);
+    CHECK(zoneWrites[0][0] == 2);
+    CHECK(worldWrites[0][0] == 4);
 
     XorCipher zoneVerifier(zoneSeed);
     XorCipher worldVerifier(worldSeed);
@@ -156,6 +164,7 @@ void TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream() {
     CHECK(game.postHandoffWorldOptionsRequested());
     CHECK(!game.postHandoffWorldOptionsComplete());
     CHECK(worldWrites.size() == 1);
+    CHECK(worldWrites[0][0] == 2);
 
     XorCipher verifier(worldSeed);
     const auto shortcut = DecodeClientFrame(worldWrites[0], verifier);
@@ -167,6 +176,7 @@ void TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream() {
         ByteVector(25, 0x05)));
     CHECK(game.state() == GameFrameWorkState::Active);
     CHECK(worldWrites.size() == 2);
+    CHECK(worldWrites[1][0] == 2);
     const auto window = DecodeClientFrame(worldWrites[1], verifier);
     CHECK(window.opcode == kCharacterOptionWindowPositionRequest.wire);
     CHECK(window.payload.empty());
@@ -176,6 +186,7 @@ void TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream() {
         ByteVector(393, 0x0D)));
     CHECK(game.state() == GameFrameWorkState::Active);
     CHECK(worldWrites.size() == 3);
+    CHECK(worldWrites[2][0] == 2);
     const auto auxiliary = DecodeClientFrame(worldWrites[2], verifier);
     CHECK(auxiliary.opcode == kPostHandoffAuxRequest.wire);
     CHECK(auxiliary.payload.empty());
