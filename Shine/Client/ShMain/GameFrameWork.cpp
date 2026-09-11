@@ -1,6 +1,10 @@
 #include "GameFrameWork.h"
 
+#include "Protocol/TW2012/Opcodes.h"
+
 #include <utility>
+
+using namespace Shine::Protocol::TW2012;
 
 GameFrameWork::GameFrameWork(
     std::shared_ptr<Net> zoneNet,
@@ -60,6 +64,30 @@ void GameFrameWork::ProcessWorldMgrNetMsg(Shine::ByteView bytes) {
     for (auto& frame : frames.value()) {
         worldMgrFrames_.push_back(std::move(frame));
     }
+}
+
+bool GameFrameWork::RequestPostHandoffWorldOptions() {
+    if (state_ == GameFrameWorkState::Failed || postHandoffWorldOptionsRequested_) return false;
+    if (!m_spWorldMgrNet) {
+        Fail("GameFrameWork has no WorldManager Net");
+        return false;
+    }
+
+    if (!m_spWorldMgrNet->SendFrame(kCharacterOptionShortcutSizeRequest.wire, {})) {
+        Fail(m_spWorldMgrNet->error());
+        return false;
+    }
+    if (!m_spWorldMgrNet->SendFrame(kCharacterOptionWindowPositionRequest.wire, {})) {
+        Fail(m_spWorldMgrNet->error());
+        return false;
+    }
+    if (!m_spWorldMgrNet->SendFrame(kPostHandoffAuxRequest.wire, {})) {
+        Fail(m_spWorldMgrNet->error());
+        return false;
+    }
+
+    postHandoffWorldOptionsRequested_ = true;
+    return true;
 }
 
 void GameFrameWork::Fail(std::string message) {
