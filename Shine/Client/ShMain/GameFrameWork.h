@@ -30,6 +30,7 @@ public:
 
     void ProcessZoneNetMsg(Shine::ByteView bytes);
     void ProcessWorldMgrNetMsg(Shine::ByteView bytes);
+    [[nodiscard]] bool RequestPostHandoffWorldOptions();
 
     [[nodiscard]] GameFrameWorkState state() const noexcept { return state_; }
     [[nodiscard]] const std::shared_ptr<Net>& ZoneNetShared() const noexcept { return m_spZoneNet; }
@@ -39,6 +40,9 @@ public:
     [[nodiscard]] std::uint32_t x() const noexcept { return mapLogin_.x; }
     [[nodiscard]] std::uint32_t y() const noexcept { return mapLogin_.y; }
     [[nodiscard]] const auto& parameterData() const noexcept { return mapLogin_.parameterData; }
+    [[nodiscard]] bool postHandoffWorldOptionsRequested() const noexcept {
+        return postHandoffWorldOptionsRequested_;
+    }
 
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& zoneFrames() const noexcept {
         return zoneFrames_;
@@ -55,6 +59,7 @@ private:
     std::shared_ptr<Net> m_spWorldMgrNet;
     Shine::Protocol::TW2012::MapLoginAck mapLogin_;
     GameFrameWorkState state_{GameFrameWorkState::Active};
+    bool postHandoffWorldOptionsRequested_{};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
