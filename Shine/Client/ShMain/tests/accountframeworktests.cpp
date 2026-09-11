@@ -192,6 +192,7 @@ void TestWorldListAndSelection() {
     CHECK(account.worldTransfer()->status == static_cast<std::uint8_t>(WorldStatus::Low));
     CHECK(account.worldTransfer()->host == "127.0.0.1");
     CHECK(account.worldTransfer()->port == 9110);
+    CHECK(account.worldTransfer()->userId == PackLoginUserId("test"));
     for (std::size_t i = 0; i < account.worldTransfer()->validation.size(); ++i) {
         CHECK(account.worldTransfer()->validation[i] == static_cast<Byte>(i));
     }
