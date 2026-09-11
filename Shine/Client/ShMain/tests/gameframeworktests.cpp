@@ -141,7 +141,7 @@ void TestAdoptsDeferredWorldManagerBootstrap() {
     CHECK(game.worldMgrFrames()[2].payload.size() == 74);
 }
 
-void TestRequestsPostHandoffWorldOptionsOnceOnExistingCipherStream() {
+void TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream() {
     std::vector<ByteVector> worldWrites;
     auto zoneNet = std::make_shared<Net>([](ByteView) {});
     auto worldNet = std::make_shared<Net>([&](ByteView bytes) {
@@ -154,20 +154,37 @@ void TestRequestsPostHandoffWorldOptionsOnceOnExistingCipherStream() {
     GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
     CHECK(game.RequestPostHandoffWorldOptions());
     CHECK(game.postHandoffWorldOptionsRequested());
-    CHECK(worldWrites.size() == 3);
+    CHECK(!game.postHandoffWorldOptionsComplete());
+    CHECK(worldWrites.size() == 1);
 
     XorCipher verifier(worldSeed);
     const auto shortcut = DecodeClientFrame(worldWrites[0], verifier);
-    const auto window = DecodeClientFrame(worldWrites[1], verifier);
-    const auto auxiliary = DecodeClientFrame(worldWrites[2], verifier);
-
     CHECK(shortcut.opcode == kCharacterOptionShortcutSizeRequest.wire);
     CHECK(shortcut.payload.empty());
+
+    game.ProcessWorldMgrNetMsg(ServerFrame(
+        kCharacterOptionShortcutSizeAck.wire,
+        ByteVector(25, 0x05)));
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(worldWrites.size() == 2);
+    const auto window = DecodeClientFrame(worldWrites[1], verifier);
     CHECK(window.opcode == kCharacterOptionWindowPositionRequest.wire);
     CHECK(window.payload.empty());
+
+    game.ProcessWorldMgrNetMsg(ServerFrame(
+        kCharacterOptionWindowPositionAck.wire,
+        ByteVector(393, 0x0D)));
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(worldWrites.size() == 3);
+    const auto auxiliary = DecodeClientFrame(worldWrites[2], verifier);
     CHECK(auxiliary.opcode == kPostHandoffAuxRequest.wire);
     CHECK(auxiliary.payload.empty());
 
+    game.ProcessWorldMgrNetMsg(ServerFrame(
+        kPostHandoffAuxAck.wire,
+        ByteVector(4, 0x07)));
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.postHandoffWorldOptionsComplete());
     CHECK(!game.RequestPostHandoffWorldOptions());
     CHECK(worldWrites.size() == 3);
 }
@@ -186,7 +203,7 @@ int main() {
     TestZoneAndWorldCipherStreamsRemainIndependent();
     TestPostLoginServerFramesDispatchWithoutRendering();
     TestAdoptsDeferredWorldManagerBootstrap();
-    TestRequestsPostHandoffWorldOptionsOnceOnExistingCipherStream();
+    TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream();
     TestMissingNetworkFails();
     std::cout << "GAME_FRAMEWORK_TESTS=PASS\n";
     return 0;
