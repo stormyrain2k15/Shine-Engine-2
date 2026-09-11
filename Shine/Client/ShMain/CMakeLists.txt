@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(FiestaClientCore STATIC
     accountframework.cpp
     accountframenet.cpp
+    loginworldnetframework.cpp
     ../../src/Protocol/FrameCodec.cpp
     ../../src/Protocol/TW2012/LoginPackets.cpp
     ../../src/Protocol/TW2012/XorCipher.cpp
