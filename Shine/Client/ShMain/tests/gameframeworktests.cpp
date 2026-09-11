@@ -120,6 +120,27 @@ void TestPostLoginServerFramesDispatchWithoutRendering() {
     CHECK(game.worldMgrFrames()[0].payload == ByteVector({5, 6}));
 }
 
+void TestAdoptsDeferredWorldManagerBootstrap() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    std::vector<Frame> deferred;
+    deferred.push_back(Frame{kCharacterOptionImproveGetShortcutData.wire, ByteVector(44, 0x32)});
+    deferred.push_back(Frame{kCharacterOptionImproveGetKeymap.wire, ByteVector(382, 0x33)});
+    deferred.push_back(Frame{kCharacterOptionImproveGetGameOption.wire, ByteVector(74, 0x34)});
+
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin(), std::move(deferred));
+
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.worldMgrFrames().size() == 3);
+    CHECK(game.worldMgrFrames()[0].opcode == kCharacterOptionImproveGetShortcutData.wire);
+    CHECK(game.worldMgrFrames()[0].payload.size() == 44);
+    CHECK(game.worldMgrFrames()[1].opcode == kCharacterOptionImproveGetKeymap.wire);
+    CHECK(game.worldMgrFrames()[1].payload.size() == 382);
+    CHECK(game.worldMgrFrames()[2].opcode == kCharacterOptionImproveGetGameOption.wire);
+    CHECK(game.worldMgrFrames()[2].payload.size() == 74);
+}
+
 void TestMissingNetworkFails() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
     GameFrameWork game(nullptr, worldNet, MakeMapLogin());
@@ -133,6 +154,7 @@ int main() {
     TestOwnsBothLiveNetworksAndMapState();
     TestZoneAndWorldCipherStreamsRemainIndependent();
     TestPostLoginServerFramesDispatchWithoutRendering();
+    TestAdoptsDeferredWorldManagerBootstrap();
     TestMissingNetworkFails();
     std::cout << "GAME_FRAMEWORK_TESTS=PASS\n";
     return 0;
