@@ -140,6 +140,8 @@ void ZoneLoginNetFrameWork::On_NC_MAP_LOGIN_ACK(const Shine::Protocol::Frame& fr
 
     mapLogin_ = std::move(ack);
     state_ = ZoneLoginState::MapLoginAccepted;
+    if (!NcMapLoginComplete()) return;
+    state_ = ZoneLoginState::MapLoginCompleteSent;
 }
 
 bool ZoneLoginNetFrameWork::NcMapLoginReq() {
@@ -164,6 +166,18 @@ bool ZoneLoginNetFrameWork::NcMapLoginReq() {
         payload.begin() + static_cast<std::ptrdiff_t>(kMapLoginChecksumOffset));
 
     if (!zoneNet_->SendFrame(kMapLoginRequest.wire, std::move(payload))) {
+        Fail(zoneNet_->error());
+        return false;
+    }
+    return true;
+}
+
+bool ZoneLoginNetFrameWork::NcMapLoginComplete() {
+    if (!zoneNet_) {
+        Fail("ZoneLoginNetFrameWork has no Zone Net");
+        return false;
+    }
+    if (!zoneNet_->SendFrame(kMapLoginComplete.wire, Shine::ByteVector(32, 0))) {
         Fail(zoneNet_->error());
         return false;
     }
