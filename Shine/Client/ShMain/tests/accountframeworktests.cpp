@@ -56,6 +56,19 @@ ByteVector SeedPayload(std::uint16_t position) {
     };
 }
 
+ByteVector RetailVersionPayload() {
+    return ByteVector{0xD8, 0x07, 0x01, 0x0A, 0x00};
+}
+
+ByteVector RetailXTrapPayload() {
+    return ByteVector{
+        0x1D,
+        '3','3','B','5','4','3','B','0','C','A','6','E','7','C',
+        '4','1','E','5','D','1','D','0','6','5','1','3','0','7',
+        0x00,
+    };
+}
+
 void AppendFixed(ByteVector& out, const std::string& value, std::size_t width) {
     out.insert(out.end(), value.begin(), value.end());
     out.insert(out.end(), width - value.size(), 0);
@@ -94,30 +107,44 @@ void ReachReadyForLogin(AccountFrameWork& account,
     account.OnConnected();
     CHECK(account.state() == AccountState::AwaitingSeed);
 
-    const auto seedFrame = ServerFrame(kSeedAck.wire, SeedPayload(seed));
-    account.ProcessNetMsg(seedFrame);
+    account.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(seed)));
     CHECK(account.state() == AccountState::AwaitingVersionAck);
     CHECK(writes.size() == 1);
 
-    auto version = DecodeClientFrame(writes[0], verifier);
+    const auto version = DecodeClientFrame(writes[0], verifier);
     CHECK(version.opcode == kVersionRequest.wire);
-    CHECK(version.payload.empty());
+    CHECK(version.payload == RetailVersionPayload());
 
-    const auto versionAck = ServerFrame(kVersionAllowedAck.wire, AllowedPayload());
-    account.ProcessNetMsg(versionAck);
-    CHECK(account.state() == AccountState::AwaitingXTrapAck);
-    CHECK(writes.size() == 2);
-
-    auto xtrap = DecodeClientFrame(writes[1], verifier);
-    CHECK(xtrap.opcode == kXTrapRequest.wire);
-    CHECK(xtrap.payload.empty());
-
-    const auto xtrapAck = ServerFrame(kXTrapAck.wire, AllowedPayload());
-    account.ProcessNetMsg(xtrapAck);
+    account.ProcessNetMsg(ServerFrame(kVersionAllowedAck.wire, AllowedPayload()));
     CHECK(account.state() == AccountState::ReadyForLogin);
+    CHECK(writes.size() == 1);
 }
 
-void TestSeedVersionXTrapAndLogin() {
+void ReachWorldSelect(AccountFrameWork& account,
+                      std::vector<ByteVector>& writes,
+                      XorCipher& verifier) {
+    CHECK(account.TryUserLogin("test", "serial", "uid", "sid"));
+    CHECK(account.state() == AccountState::AwaitingLoginAck);
+    CHECK(writes.size() == 2);
+
+    const auto login = DecodeClientFrame(writes[1], verifier);
+    CHECK(login.opcode == kTwLoginRequest.wire);
+    CHECK(login.payload.size() == kLoginPayloadSize);
+
+    account.ProcessNetMsg(ServerFrame(kLoginAck.wire, WorldListPayload()));
+    CHECK(account.state() == AccountState::AwaitingXTrapAck);
+    CHECK(account.worlds().size() == 2);
+    CHECK(writes.size() == 3);
+
+    const auto xtrap = DecodeClientFrame(writes[2], verifier);
+    CHECK(xtrap.opcode == kXTrapRequest.wire);
+    CHECK(xtrap.payload == RetailXTrapPayload());
+
+    account.ProcessNetMsg(ServerFrame(kXTrapAck.wire, AllowedPayload()));
+    CHECK(account.state() == AccountState::WorldSelect);
+}
+
+void TestSeedVersionLoginAndXTrapOrder() {
     std::vector<ByteVector> writes;
     AccountFrameWork account([&](ByteView bytes) {
         writes.emplace_back(bytes.begin(), bytes.end());
@@ -129,17 +156,27 @@ void TestSeedVersionXTrapAndLogin() {
 
     CHECK(account.TryUserLogin("test", "serial", "uid", "sid"));
     CHECK(account.state() == AccountState::AwaitingLoginAck);
-    CHECK(writes.size() == 3);
+    CHECK(writes.size() == 2);
 
-    auto login = DecodeClientFrame(writes[2], verifier);
+    const auto login = DecodeClientFrame(writes[1], verifier);
     CHECK(login.opcode == kTwLoginRequest.wire);
     CHECK(login.payload.size() == kLoginPayloadSize);
-
     CHECK(std::string(reinterpret_cast<const char*>(login.payload.data()), 4) == "test");
     CHECK(login.payload[4] == 0);
     CHECK(std::string(reinterpret_cast<const char*>(login.payload.data() + kUsernameWidth), 6) == "serial");
     CHECK(std::string(reinterpret_cast<const char*>(login.payload.data() + kUsernameWidth + kSerialWidth), 3) == "uid");
     CHECK(std::string(reinterpret_cast<const char*>(login.payload.data() + kUsernameWidth + kSerialWidth + kUidWidth), 3) == "sid");
+
+    account.ProcessNetMsg(ServerFrame(kLoginAck.wire, WorldListPayload()));
+    CHECK(account.state() == AccountState::AwaitingXTrapAck);
+    CHECK(writes.size() == 3);
+
+    const auto xtrap = DecodeClientFrame(writes[2], verifier);
+    CHECK(xtrap.opcode == kXTrapRequest.wire);
+    CHECK(xtrap.payload == RetailXTrapPayload());
+
+    account.ProcessNetMsg(ServerFrame(kXTrapAck.wire, AllowedPayload()));
+    CHECK(account.state() == AccountState::WorldSelect);
 }
 
 void TestWorldListAndSelection() {
@@ -151,11 +188,8 @@ void TestWorldListAndSelection() {
     constexpr std::uint16_t seed = 31;
     XorCipher verifier(seed);
     ReachReadyForLogin(account, writes, seed, verifier);
-    CHECK(account.TryUserLogin("test", "serial", "uid", "sid"));
-    (void)DecodeClientFrame(writes[2], verifier);
+    ReachWorldSelect(account, writes, verifier);
 
-    account.ProcessNetMsg(ServerFrame(kLoginAck.wire, WorldListPayload()));
-    CHECK(account.state() == AccountState::WorldSelect);
     CHECK(account.worlds().size() == 2);
     CHECK(account.worlds()[0].id == 0);
     CHECK(account.worlds()[0].name == "SweetAlliance");
@@ -165,7 +199,7 @@ void TestWorldListAndSelection() {
 
     CHECK(account.NcUserWorldStatusReq());
     CHECK(writes.size() == 4);
-    auto statusRequest = DecodeClientFrame(writes[3], verifier);
+    const auto statusRequest = DecodeClientFrame(writes[3], verifier);
     CHECK(statusRequest.opcode == kWorldStatusRequest.wire);
     CHECK(statusRequest.payload.empty());
 
@@ -182,7 +216,7 @@ void TestWorldListAndSelection() {
     CHECK(account.WorldSelectOk(0));
     CHECK(account.state() == AccountState::AwaitingWorldSelectAck);
     CHECK(writes.size() == 5);
-    auto selection = DecodeClientFrame(writes[4], verifier);
+    const auto selection = DecodeClientFrame(writes[4], verifier);
     CHECK(selection.opcode == kWorldSelectRequest.wire);
     CHECK(selection.payload == ByteVector{0});
 
@@ -250,10 +284,10 @@ void TestOversizedIdentityRejectedWithoutTransmit() {
     CHECK(writes.size() == before);
 }
 
-}
+} // namespace
 
 int main() {
-    TestSeedVersionXTrapAndLogin();
+    TestSeedVersionLoginAndXTrapOrder();
     TestWorldListAndSelection();
     TestFragmentedServerFrame();
     TestMalformedWorldListFails();
