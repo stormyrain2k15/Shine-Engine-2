@@ -28,8 +28,17 @@ using namespace Shine::Protocol::TW2012;
         }                                                                                      \
     } while (false)
 
+std::size_t PrefixBytes(const ByteVector& encoded) {
+    CHECK(!encoded.empty());
+    return encoded[0] == 0 ? 3U : 1U;
+}
+
 Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
-    cipher.Apply(encoded);
+    const auto prefixBytes = PrefixBytes(encoded);
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
     auto decoded = Shine::Protocol::DecodeFrame(encoded);
     CHECK(decoded.ok());
     return std::move(decoded).value();
@@ -53,6 +62,10 @@ void TestCipherPositionPersistsAcrossSends() {
     CHECK(net.SendFrame(kCharacterLoginRequest.wire, ByteVector{2}));
     CHECK(writes.size() == 2);
 
+    // Retail TW leaves the one-byte frame length in plaintext.
+    CHECK(writes[0][0] == 5);
+    CHECK(writes[1][0] == 3);
+
     XorCipher verifier(seed);
     auto first = DecodeClientFrame(writes[0], verifier);
     CHECK(first.opcode == kLoginWorldRequest.wire);
@@ -61,6 +74,30 @@ void TestCipherPositionPersistsAcrossSends() {
     auto second = DecodeClientFrame(writes[1], verifier);
     CHECK(second.opcode == kCharacterLoginRequest.wire);
     CHECK(second.payload == ByteVector({2}));
+}
+
+void TestExtendedFramePrefixRemainsPlaintext() {
+    std::vector<ByteVector> writes;
+    Net net([&](ByteView bytes) {
+        writes.emplace_back(bytes.begin(), bytes.end());
+    });
+
+    constexpr std::uint16_t seed = 55;
+    CHECK(net.SetXorPosition(seed));
+    ByteVector payload(300, 0x5A);
+    CHECK(net.SendFrame(kMapLoginRequest.wire, payload));
+    CHECK(writes.size() == 1);
+
+    // body = opcode(2) + payload(300) = 302 = 0x012E.
+    CHECK(writes[0].size() == 305);
+    CHECK(writes[0][0] == 0);
+    CHECK(writes[0][1] == 0x2E);
+    CHECK(writes[0][2] == 0x01);
+
+    XorCipher verifier(seed);
+    const auto decoded = DecodeClientFrame(writes[0], verifier);
+    CHECK(decoded.opcode == kMapLoginRequest.wire);
+    CHECK(decoded.payload == payload);
 }
 
 void TestIncomingFrameBufferPersistsAcrossPartialReads() {
@@ -93,10 +130,11 @@ void TestNetMgrOwnsWorldManagerNet() {
     CHECK(mgr.WorldMgr() == nullptr);
 }
 
-}
+} // namespace
 
 int main() {
     TestCipherPositionPersistsAcrossSends();
+    TestExtendedFramePrefixRemainsPlaintext();
     TestIncomingFrameBufferPersistsAcrossPartialReads();
     TestNetMgrOwnsWorldManagerNet();
     std::cout << "NETMGR_TESTS=PASS\n";
