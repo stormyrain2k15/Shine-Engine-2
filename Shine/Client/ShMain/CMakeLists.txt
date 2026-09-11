@@ -10,6 +10,7 @@ add_library(FiestaClientCore STATIC
     accountframenet.cpp
     loginworldnetframework.cpp
     charselectnet.cpp
+    zoneloginnetframework.cpp
     netmgr.cpp
     ../../src/Protocol/FrameCodec.cpp
     ../../src/Protocol/TW2012/LoginPackets.cpp
