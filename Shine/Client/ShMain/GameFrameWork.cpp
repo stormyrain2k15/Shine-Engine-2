@@ -62,31 +62,69 @@ void GameFrameWork::ProcessWorldMgrNetMsg(Shine::ByteView bytes) {
     }
 
     for (auto& frame : frames.value()) {
+        HandlePostHandoffWorldOptionFrame(frame);
         worldMgrFrames_.push_back(std::move(frame));
+        if (state_ == GameFrameWorkState::Failed) return;
     }
 }
 
 bool GameFrameWork::RequestPostHandoffWorldOptions() {
-    if (state_ == GameFrameWorkState::Failed || postHandoffWorldOptionsRequested_) return false;
+    if (state_ == GameFrameWorkState::Failed ||
+        postHandoffWorldOptionsState_ != PostHandoffWorldOptionsState::NotStarted) {
+        return false;
+    }
+
+    if (!SendWorldFrame(kCharacterOptionShortcutSizeRequest.wire)) return false;
+    postHandoffWorldOptionsState_ = PostHandoffWorldOptionsState::AwaitingShortcutSizeAck;
+    return true;
+}
+
+void GameFrameWork::HandlePostHandoffWorldOptionFrame(const Shine::Protocol::Frame& frame) {
+    switch (postHandoffWorldOptionsState_) {
+    case PostHandoffWorldOptionsState::NotStarted:
+    case PostHandoffWorldOptionsState::Complete:
+        return;
+
+    case PostHandoffWorldOptionsState::AwaitingShortcutSizeAck:
+        if (frame.opcode != kCharacterOptionShortcutSizeAck.wire) return;
+        if (frame.payload.size() != 25) {
+            Fail("TW2012 0x7005 shortcut-size ACK must be exactly 25 bytes");
+            return;
+        }
+        if (!SendWorldFrame(kCharacterOptionWindowPositionRequest.wire)) return;
+        postHandoffWorldOptionsState_ = PostHandoffWorldOptionsState::AwaitingWindowPositionAck;
+        return;
+
+    case PostHandoffWorldOptionsState::AwaitingWindowPositionAck:
+        if (frame.opcode != kCharacterOptionWindowPositionAck.wire) return;
+        if (frame.payload.size() != 393) {
+            Fail("TW2012 0x700D window-position ACK must be exactly 393 bytes");
+            return;
+        }
+        if (!SendWorldFrame(kPostHandoffAuxRequest.wire)) return;
+        postHandoffWorldOptionsState_ = PostHandoffWorldOptionsState::AwaitingAuxAck;
+        return;
+
+    case PostHandoffWorldOptionsState::AwaitingAuxAck:
+        if (frame.opcode != kPostHandoffAuxAck.wire) return;
+        if (frame.payload.size() != 4) {
+            Fail("TW2012 0x7C07 post-handoff ACK must be exactly 4 bytes");
+            return;
+        }
+        postHandoffWorldOptionsState_ = PostHandoffWorldOptionsState::Complete;
+        return;
+    }
+}
+
+bool GameFrameWork::SendWorldFrame(std::uint16_t opcode) {
     if (!m_spWorldMgrNet) {
         Fail("GameFrameWork has no WorldManager Net");
         return false;
     }
-
-    if (!m_spWorldMgrNet->SendFrame(kCharacterOptionShortcutSizeRequest.wire, {})) {
+    if (!m_spWorldMgrNet->SendFrame(opcode, {})) {
         Fail(m_spWorldMgrNet->error());
         return false;
     }
-    if (!m_spWorldMgrNet->SendFrame(kCharacterOptionWindowPositionRequest.wire, {})) {
-        Fail(m_spWorldMgrNet->error());
-        return false;
-    }
-    if (!m_spWorldMgrNet->SendFrame(kPostHandoffAuxRequest.wire, {})) {
-        Fail(m_spWorldMgrNet->error());
-        return false;
-    }
-
-    postHandoffWorldOptionsRequested_ = true;
     return true;
 }
 
