@@ -35,7 +35,12 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
 }
 
 Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
-    cipher.Apply(encoded);
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
     auto decoded = Shine::Protocol::DecodeFrame(encoded);
     CHECK(decoded.ok());
     return std::move(decoded).value();
@@ -105,6 +110,8 @@ void TestProactiveSeedSendsExactMapLogin() {
 
     CHECK(zoneLogin.state() == ZoneLoginState::AwaitingMapLoginAck);
     CHECK(writes.size() == 1);
+    CHECK(writes[0].size() == 3 + kMapLoginRequestPayloadSize + 2);
+    CHECK(writes[0][0] == 0);
 
     auto mapLogin = DecodeClientFrame(writes[0], verifier);
     CHECK(mapLogin.opcode == kMapLoginRequest.wire);
@@ -144,6 +151,7 @@ void TestMapLoginAckSendsRetailCompleteCommand() {
     CHECK(zoneLogin.mapLogin()->x == 123456U);
     CHECK(zoneLogin.mapLogin()->y == 654321U);
     CHECK(writes.size() == 2);
+    CHECK(writes[1][0] == 34); // opcode(2) + retail 32-byte MAP_LOGINCOMPLETE payload
 
     auto complete = DecodeClientFrame(writes[1], verifier);
     CHECK(complete.opcode == kMapLoginComplete.wire);
@@ -162,7 +170,7 @@ void TestWrongChecksumSizeFailsWithoutTransmit() {
     CHECK(writes.empty());
 }
 
-}
+} // namespace
 
 int main() {
     TestProactiveSeedSendsExactMapLogin();
