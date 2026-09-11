@@ -2,6 +2,7 @@
 
 #include "Common/Bytes.h"
 #include "Protocol/Frame.h"
+#include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/XorCipher.h"
 
 #include <array>
@@ -35,7 +36,8 @@ struct WorldTransfer {
     std::uint8_t status{};
     std::string host;
     std::uint16_t port{};
-    std::array<Shine::Byte, 64> validation{};
+    std::array<Shine::Byte, Shine::Protocol::TW2012::kWillLoginUserIdWidth> userId{};
+    std::array<Shine::Byte, Shine::Protocol::TW2012::kWillLoginValidationWidth> validation{};
 };
 
 class AccountFrameWork {
@@ -95,5 +97,6 @@ private:
     std::optional<Shine::Protocol::TW2012::XorCipher> txCipher_;
     std::vector<AccountWorldEntry> worlds_;
     std::optional<WorldTransfer> worldTransfer_;
+    std::array<Shine::Byte, Shine::Protocol::TW2012::kWillLoginUserIdWidth> loginUserId_{};
     std::string error_;
 };
