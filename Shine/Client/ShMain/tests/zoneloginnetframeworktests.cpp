@@ -119,24 +119,35 @@ void TestProactiveSeedSendsExactMapLogin() {
     }
 }
 
-void TestMapLoginAckBecomesHeadlessMapState() {
+void TestMapLoginAckSendsRetailCompleteCommand() {
     const auto transfer = MakeTransfer();
     std::vector<ByteVector> writes;
     ZoneLoginNetFrameWork zoneLogin(transfer, MakeChecksum(), [&](ByteView bytes) {
         writes.emplace_back(bytes.begin(), bytes.end());
     });
 
+    constexpr std::uint16_t seed = 7;
+    XorCipher verifier(seed);
     zoneLogin.OnConnected();
-    zoneLogin.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(7)));
+    zoneLogin.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(seed)));
     CHECK(zoneLogin.state() == ZoneLoginState::AwaitingMapLoginAck);
+    CHECK(writes.size() == 1);
+
+    auto mapLogin = DecodeClientFrame(writes[0], verifier);
+    CHECK(mapLogin.opcode == kMapLoginRequest.wire);
 
     zoneLogin.ProcessNetMsg(ServerFrame(kMapLoginAck.wire, MapLoginAckPayload()));
-    CHECK(zoneLogin.state() == ZoneLoginState::MapLoginAccepted);
+    CHECK(zoneLogin.state() == ZoneLoginState::MapLoginCompleteSent);
     CHECK(zoneLogin.mapLogin().has_value());
     CHECK(zoneLogin.mapLogin()->characterHandle == 0x77);
     CHECK(zoneLogin.mapLogin()->parameterData.size() == kMapLoginAckParameterSize);
     CHECK(zoneLogin.mapLogin()->x == 123456U);
     CHECK(zoneLogin.mapLogin()->y == 654321U);
+    CHECK(writes.size() == 2);
+
+    auto complete = DecodeClientFrame(writes[1], verifier);
+    CHECK(complete.opcode == kMapLoginComplete.wire);
+    CHECK(complete.payload == ByteVector(32, 0));
 }
 
 void TestWrongChecksumSizeFailsWithoutTransmit() {
@@ -155,7 +166,7 @@ void TestWrongChecksumSizeFailsWithoutTransmit() {
 
 int main() {
     TestProactiveSeedSendsExactMapLogin();
-    TestMapLoginAckBecomesHeadlessMapState();
+    TestMapLoginAckSendsRetailCompleteCommand();
     TestWrongChecksumSizeFailsWithoutTransmit();
     std::cout << "ZONE_LOGIN_NET_FRAMEWORK_TESTS=PASS\n";
     return 0;
