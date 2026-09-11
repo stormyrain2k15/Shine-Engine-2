@@ -9,6 +9,7 @@ add_library(FiestaClientCore STATIC
     accountframework.cpp
     accountframenet.cpp
     loginworldnetframework.cpp
+    netmgr.cpp
     ../../src/Protocol/FrameCodec.cpp
     ../../src/Protocol/TW2012/LoginPackets.cpp
     ../../src/Protocol/TW2012/XorCipher.cpp
