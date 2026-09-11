@@ -48,6 +48,7 @@ void AccountFrameWork::OnConnected() {
     receiveBuffer_.clear();
     worlds_.clear();
     worldTransfer_.reset();
+    loginUserId_.fill(0);
     txCipher_.reset();
     state_ = AccountState::AwaitingSeed;
 }
@@ -94,6 +95,7 @@ bool AccountFrameWork::TryUserLogin(std::string_view username,
     }
 
     if (!NcUserLoginReq(username, serial, uid, sid)) return false;
+    loginUserId_ = PackLoginUserId(username);
     state_ = AccountState::AwaitingLoginAck;
     return true;
 }
@@ -255,6 +257,7 @@ void AccountFrameWork::On_NC_USER_WORLDSELECT_ACK(const Shine::Protocol::Frame& 
     transfer.status = frame.payload[0];
     transfer.host = ReadFixedAscii(frame.payload, 1, kWorldHostWidth);
     transfer.port = ReadU16LE(frame.payload, 1 + kWorldHostWidth);
+    transfer.userId = loginUserId_;
 
     const auto validationOffset = 1 + kWorldHostWidth + 2;
     std::copy_n(
