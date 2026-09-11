@@ -5,6 +5,15 @@
 #include <cstddef>
 #include <utility>
 
+namespace {
+
+std::size_t TwFramePrefixBytes(const Shine::ByteVector& wire) noexcept {
+    if (wire.empty()) return 0;
+    return wire[0] == 0 ? 3U : 1U;
+}
+
+} // namespace
+
 Net::Net(SendSink sendSink)
     : sendSink_(std::move(sendSink)) {}
 
@@ -42,7 +51,18 @@ bool Net::SendFrame(std::uint16_t opcode, Shine::ByteVector payload) {
     }
 
     auto wire = std::move(encoded).value();
-    txCipher_->Apply(wire);
+    const auto prefixBytes = TwFramePrefixBytes(wire);
+    if (prefixBytes == 0 || wire.size() <= prefixBytes) {
+        Fail("encoded TW2012 frame is shorter than its length prefix and opcode");
+        return false;
+    }
+
+    // Retail TW leaves the one-byte or extended three-byte frame-length prefix
+    // in plaintext. Only the opcode + payload body participates in the rolling
+    // 499-byte XOR stream, so prefix bytes must not advance cipher position.
+    txCipher_->Apply(Shine::MutableByteView(
+        wire.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        wire.size() - prefixBytes));
     sendSink_(wire);
     return true;
 }
