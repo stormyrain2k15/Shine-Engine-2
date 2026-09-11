@@ -5,6 +5,7 @@
 #include "Protocol/TW2012/Opcodes.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 using namespace Shine::Protocol::TW2012;
@@ -22,6 +23,11 @@ bool AppendFixedAscii(Shine::ByteVector& out, std::string_view value, std::size_
     out.insert(out.end(), value.begin(), value.end());
     out.insert(out.end(), width - value.size(), 0);
     return true;
+}
+
+std::size_t TwFramePrefixBytes(const Shine::ByteVector& wire) noexcept {
+    if (wire.empty()) return 0;
+    return wire[0] == 0 ? 3U : 1U;
 }
 
 } // namespace
@@ -87,7 +93,15 @@ bool AccountFrameWork::SendEncryptedFrame(std::uint16_t opcode, Shine::ByteVecto
     }
 
     auto wire = std::move(encoded).value();
-    txCipher_->Apply(wire);
+    const auto prefixBytes = TwFramePrefixBytes(wire);
+    if (prefixBytes == 0 || wire.size() <= prefixBytes) {
+        Fail("encoded TW2012 Account frame is shorter than its length prefix and opcode");
+        return false;
+    }
+
+    txCipher_->Apply(Shine::MutableByteView(
+        wire.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        wire.size() - prefixBytes));
     sendSink_(wire);
     return true;
 }
