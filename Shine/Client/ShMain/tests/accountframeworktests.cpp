@@ -6,6 +6,7 @@
 #include "Protocol/TW2012/XorCipher.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -36,7 +37,12 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
 }
 
 Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
-    cipher.Apply(encoded);
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
     auto decoded = Shine::Protocol::DecodeFrame(encoded);
     CHECK(decoded.ok());
     return std::move(decoded).value();
@@ -110,6 +116,7 @@ void ReachReadyForLogin(AccountFrameWork& account,
     account.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(seed)));
     CHECK(account.state() == AccountState::AwaitingVersionAck);
     CHECK(writes.size() == 1);
+    CHECK(writes[0][0] == 7); // opcode(2) + version payload(5), prefix is plaintext
 
     const auto version = DecodeClientFrame(writes[0], verifier);
     CHECK(version.opcode == kVersionRequest.wire);
@@ -126,6 +133,7 @@ void ReachWorldSelect(AccountFrameWork& account,
     CHECK(account.TryUserLogin("test", "serial", "uid", "sid"));
     CHECK(account.state() == AccountState::AwaitingLoginAck);
     CHECK(writes.size() == 2);
+    CHECK(writes[1][0] == 0x66); // opcode(2) + login payload(100)
 
     const auto login = DecodeClientFrame(writes[1], verifier);
     CHECK(login.opcode == kTwLoginRequest.wire);
@@ -135,6 +143,7 @@ void ReachWorldSelect(AccountFrameWork& account,
     CHECK(account.state() == AccountState::AwaitingXTrapAck);
     CHECK(account.worlds().size() == 2);
     CHECK(writes.size() == 3);
+    CHECK(writes[2][0] == 0x20); // opcode(2) + XTrap payload(30)
 
     const auto xtrap = DecodeClientFrame(writes[2], verifier);
     CHECK(xtrap.opcode == kXTrapRequest.wire);
@@ -157,6 +166,7 @@ void TestSeedVersionLoginAndXTrapOrder() {
     CHECK(account.TryUserLogin("test", "serial", "uid", "sid"));
     CHECK(account.state() == AccountState::AwaitingLoginAck);
     CHECK(writes.size() == 2);
+    CHECK(writes[1][0] == 0x66);
 
     const auto login = DecodeClientFrame(writes[1], verifier);
     CHECK(login.opcode == kTwLoginRequest.wire);
@@ -170,6 +180,7 @@ void TestSeedVersionLoginAndXTrapOrder() {
     account.ProcessNetMsg(ServerFrame(kLoginAck.wire, WorldListPayload()));
     CHECK(account.state() == AccountState::AwaitingXTrapAck);
     CHECK(writes.size() == 3);
+    CHECK(writes[2][0] == 0x20);
 
     const auto xtrap = DecodeClientFrame(writes[2], verifier);
     CHECK(xtrap.opcode == kXTrapRequest.wire);
@@ -199,6 +210,7 @@ void TestWorldListAndSelection() {
 
     CHECK(account.NcUserWorldStatusReq());
     CHECK(writes.size() == 4);
+    CHECK(writes[3][0] == 2);
     const auto statusRequest = DecodeClientFrame(writes[3], verifier);
     CHECK(statusRequest.opcode == kWorldStatusRequest.wire);
     CHECK(statusRequest.payload.empty());
@@ -216,6 +228,7 @@ void TestWorldListAndSelection() {
     CHECK(account.WorldSelectOk(0));
     CHECK(account.state() == AccountState::AwaitingWorldSelectAck);
     CHECK(writes.size() == 5);
+    CHECK(writes[4][0] == 3);
     const auto selection = DecodeClientFrame(writes[4], verifier);
     CHECK(selection.opcode == kWorldSelectRequest.wire);
     CHECK(selection.payload == ByteVector{0});
