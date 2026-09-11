@@ -1,0 +1,56 @@
+#include "GameFrameWork.h"
+
+#include <utility>
+
+GameFrameWork::GameFrameWork(
+    std::shared_ptr<Net> zoneNet,
+    std::shared_ptr<Net> worldMgrNet,
+    Shine::Protocol::TW2012::MapLoginAck mapLogin)
+    : m_spZoneNet(std::move(zoneNet)),
+      m_spWorldMgrNet(std::move(worldMgrNet)),
+      mapLogin_(std::move(mapLogin)) {
+    if (!m_spZoneNet || !m_spWorldMgrNet) {
+        Fail("GameFrameWork requires both Zone and WorldManager Net objects");
+    }
+}
+
+void GameFrameWork::ProcessZoneNetMsg(Shine::ByteView bytes) {
+    if (state_ == GameFrameWorkState::Failed) return;
+    if (!m_spZoneNet) {
+        Fail("GameFrameWork lost its Zone Net");
+        return;
+    }
+
+    auto frames = m_spZoneNet->PushIncoming(bytes);
+    if (!frames.ok()) {
+        Fail(frames.error());
+        return;
+    }
+
+    for (auto& frame : frames.value()) {
+        zoneFrames_.push_back(std::move(frame));
+    }
+}
+
+void GameFrameWork::ProcessWorldMgrNetMsg(Shine::ByteView bytes) {
+    if (state_ == GameFrameWorkState::Failed) return;
+    if (!m_spWorldMgrNet) {
+        Fail("GameFrameWork lost its WorldManager Net");
+        return;
+    }
+
+    auto frames = m_spWorldMgrNet->PushIncoming(bytes);
+    if (!frames.ok()) {
+        Fail(frames.error());
+        return;
+    }
+
+    for (auto& frame : frames.value()) {
+        worldMgrFrames_.push_back(std::move(frame));
+    }
+}
+
+void GameFrameWork::Fail(std::string message) {
+    error_ = std::move(message);
+    state_ = GameFrameWorkState::Failed;
+}
