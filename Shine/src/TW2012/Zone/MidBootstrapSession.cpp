@@ -1,7 +1,10 @@
 #include "TW2012/Zone/MidBootstrapSession.h"
 
+#include "Protocol/TW2012/MiscPackets.h"
+#include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "Protocol/TW2012/ZonePackets.h"
+#include "TW2012/Zone/ServerTimeState.h"
 
 #include <utility>
 
@@ -68,6 +71,16 @@ Result<std::optional<Protocol::Frame>> MidBootstrapSession::OnFrame(const Protoc
             return Result<std::optional<Protocol::Frame>>::Failure(
                 "TW2012 MID WMS heartbeat ACK had payload");
         }
+        return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
+    }
+
+    if (frame.opcode == kTimeFromWorld.wire) {
+        auto decoded = DecodeTimeFromWorld(frame.payload);
+        if (!decoded.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(
+                "TW2012 MID WMS server-time packet rejected: " + decoded.error());
+        }
+        ServerTimeState::Instance().Update(decoded.value());
         return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
     }
 
