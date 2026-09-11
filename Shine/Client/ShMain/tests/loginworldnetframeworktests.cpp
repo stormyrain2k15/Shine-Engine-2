@@ -55,7 +55,12 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
 }
 
 Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
-    cipher.Apply(encoded);
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
     auto decoded = Shine::Protocol::DecodeFrame(encoded);
     CHECK(decoded.ok());
     return std::move(decoded).value();
@@ -135,6 +140,7 @@ void TestSeedSendsLoginWorldAndParsesRoster() {
 
     CHECK(framework.state() == LoginWorldState::AwaitingLoginWorldAck);
     CHECK(writes.size() == 1);
+    CHECK(writes[0][0] == kLoginWorldPayloadSize + 2);
 
     auto loginWorld = DecodeClientFrame(writes[0], verifier);
     CHECK(loginWorld.opcode == kLoginWorldRequest.wire);
@@ -189,6 +195,7 @@ void TestWorldManagerNetCarriesCipherPastLoginWorld() {
 
     CHECK(worldNet->SendFrame(kCharacterLoginRequest.wire, ByteVector{2}));
     CHECK(writes.size() == 2);
+    CHECK(writes[1][0] == 3);
     auto charLogin = DecodeClientFrame(writes[1], verifier);
     CHECK(charLogin.opcode == kCharacterLoginRequest.wire);
     CHECK(charLogin.payload == ByteVector({2}));
@@ -226,14 +233,14 @@ void TestMalformedRosterFails() {
     CHECK(framework.state() == LoginWorldState::AwaitingLoginWorldAck);
 
     ByteVector malformed{0x34, 0x12, 0x02};
-    malformed.resize(3 + 125, 0); // says two avatars, carries only one record
+    malformed.resize(3 + 125, 0);
     framework.ProcessNetMsg(ServerFrame(kLoginWorldAck.wire, std::move(malformed)));
 
     CHECK(framework.state() == LoginWorldState::Failed);
     CHECK(!framework.error().empty());
 }
 
-}
+} // namespace
 
 int main() {
     TestTransferSeam();
