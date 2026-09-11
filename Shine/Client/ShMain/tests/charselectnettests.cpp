@@ -97,6 +97,8 @@ void TestCharacterSelectionContinuesWorldCipher() {
     CHECK(charSelect.zoneTransfer()->port == 9210);
     CHECK(charSelect.zoneTransfer()->slot == 2);
     CHECK(charSelect.zoneTransfer()->charNo == 42);
+    CHECK(charSelect.zoneTransfer()->worldManagerHandle == 0x1234);
+    CHECK(charSelect.zoneTransfer()->characterId == "Observer");
 }
 
 void TestUnknownSlotDoesNotTransmit() {
