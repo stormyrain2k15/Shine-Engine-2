@@ -1,10 +1,10 @@
 #include "loginworldnetframework.h"
 
-#include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 using namespace Shine::Protocol::TW2012;
@@ -38,20 +38,28 @@ std::string ReadFixedAscii(Shine::ByteView bytes, std::size_t offset, std::size_
 } // namespace
 
 LoginWorldNetFrameWork::LoginWorldNetFrameWork(const WorldTransfer& transfer)
-    : transfer_(transfer) {}
+    : transfer_(transfer), worldMgrNet_(std::make_shared<Net>(SendSink{})) {}
 
 LoginWorldNetFrameWork::LoginWorldNetFrameWork(const WorldTransfer& transfer, SendSink sendSink)
-    : transfer_(transfer), sendSink_(std::move(sendSink)) {}
+    : transfer_(transfer), worldMgrNet_(std::make_shared<Net>(std::move(sendSink))) {}
+
+LoginWorldNetFrameWork::LoginWorldNetFrameWork(
+    const WorldTransfer& transfer,
+    std::shared_ptr<Net> worldMgrNet)
+    : transfer_(transfer), worldMgrNet_(std::move(worldMgrNet)) {}
 
 void LoginWorldNetFrameWork::OnConnected() {
     if (state_ != LoginWorldState::Disconnected) {
         Fail("duplicate LoginWorldNetFrameWork connection initialization");
         return;
     }
+    if (!worldMgrNet_) {
+        Fail("LoginWorldNetFrameWork has no WorldManager Net");
+        return;
+    }
 
     error_.clear();
-    receiveBuffer_.clear();
-    txCipher_.reset();
+    worldMgrNet_->ResetStream();
     sessionHandle_ = 0;
     avatars_.clear();
     state_ = LoginWorldState::AwaitingSeed;
@@ -59,32 +67,19 @@ void LoginWorldNetFrameWork::OnConnected() {
 
 void LoginWorldNetFrameWork::ProcessNetMsg(Shine::ByteView bytes) {
     if (state_ == LoginWorldState::Disconnected || state_ == LoginWorldState::Failed) return;
+    if (!worldMgrNet_) {
+        Fail("LoginWorldNetFrameWork lost its WorldManager Net");
+        return;
+    }
 
-    receiveBuffer_.insert(receiveBuffer_.end(), bytes.begin(), bytes.end());
+    auto frames = worldMgrNet_->PushIncoming(bytes);
+    if (!frames.ok()) {
+        Fail(frames.error());
+        return;
+    }
 
-    while (!receiveBuffer_.empty()) {
-        const auto probe = Shine::Protocol::ProbeFrame(receiveBuffer_);
-        if (probe.status == Shine::Protocol::FrameProbeStatus::NeedMore) return;
-        if (probe.status == Shine::Protocol::FrameProbeStatus::Invalid) {
-            Fail(probe.error.empty() ? "invalid WorldManager frame" : probe.error);
-            return;
-        }
-        if (receiveBuffer_.size() < probe.totalBytes) return;
-
-        Shine::ByteVector encoded(
-            receiveBuffer_.begin(),
-            receiveBuffer_.begin() + static_cast<std::ptrdiff_t>(probe.totalBytes));
-        receiveBuffer_.erase(
-            receiveBuffer_.begin(),
-            receiveBuffer_.begin() + static_cast<std::ptrdiff_t>(probe.totalBytes));
-
-        auto decoded = Shine::Protocol::DecodeFrame(encoded);
-        if (!decoded.ok()) {
-            Fail(decoded.error());
-            return;
-        }
-
-        DispatchFrame(decoded.value());
+    for (const auto& frame : frames.value()) {
+        DispatchFrame(frame);
         if (state_ == LoginWorldState::Failed) return;
     }
 }
@@ -111,14 +106,17 @@ void LoginWorldNetFrameWork::On_NC_MISC_SEED_ACK(const Shine::Protocol::Frame& f
         Fail("TW2012 WorldManager seed ACK must contain exactly two bytes");
         return;
     }
-
-    const auto position = ReadU16LE(frame.payload, 0);
-    if (position >= XorCipher::kTableSize) {
-        Fail("TW2012 WorldManager seed position is outside XOR table");
+    if (!worldMgrNet_) {
+        Fail("LoginWorldNetFrameWork has no WorldManager Net");
         return;
     }
 
-    txCipher_.emplace(position);
+    const auto position = ReadU16LE(frame.payload, 0);
+    if (!worldMgrNet_->SetXorPosition(position)) {
+        Fail(worldMgrNet_->error());
+        return;
+    }
+
     if (!NcUserLoginWorldReq()) return;
     state_ = LoginWorldState::AwaitingLoginWorldAck;
 }
@@ -143,30 +141,14 @@ bool LoginWorldNetFrameWork::NcUserLoginWorldReq() {
         Fail("TW2012 LOGINWORLD_REQ payload did not pack to exactly 82 bytes");
         return false;
     }
-
-    return SendEncryptedFrame(kLoginWorldRequest.wire, std::move(payload));
-}
-
-bool LoginWorldNetFrameWork::SendEncryptedFrame(std::uint16_t opcode, Shine::ByteVector payload) {
-    if (!txCipher_.has_value()) {
-        Fail("cannot send encrypted TW2012 WorldManager frame before seed negotiation");
+    if (!worldMgrNet_) {
+        Fail("LoginWorldNetFrameWork has no WorldManager Net");
         return false;
     }
-    if (!sendSink_) {
-        Fail("LoginWorldNetFrameWork has no network send sink");
+    if (!worldMgrNet_->SendFrame(kLoginWorldRequest.wire, std::move(payload))) {
+        Fail(worldMgrNet_->error());
         return false;
     }
-
-    auto encoded = Shine::Protocol::EncodeFrame(
-        Shine::Protocol::Frame{opcode, std::move(payload)});
-    if (!encoded.ok()) {
-        Fail(encoded.error());
-        return false;
-    }
-
-    auto wire = std::move(encoded).value();
-    txCipher_->Apply(wire);
-    sendSink_(wire);
     return true;
 }
 
