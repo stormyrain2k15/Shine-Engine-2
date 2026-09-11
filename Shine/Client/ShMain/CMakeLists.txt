@@ -9,6 +9,7 @@ add_library(FiestaClientCore STATIC
     accountframework.cpp
     accountframenet.cpp
     loginworldnetframework.cpp
+    charselectnet.cpp
     netmgr.cpp
     ../../src/Protocol/FrameCodec.cpp
     ../../src/Protocol/TW2012/LoginPackets.cpp
@@ -26,24 +27,16 @@ else()
     target_compile_options(FiestaClientCore PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
-add_executable(AccountFrameWorkTests
-    tests/accountframeworktests.cpp
-)
+add_executable(AccountFrameWorkTests tests/accountframeworktests.cpp)
 target_link_libraries(AccountFrameWorkTests PRIVATE FiestaClientCore)
 
-add_executable(LoginWorldNetFrameWorkTests
-    tests/loginworldnetframeworktests.cpp
-)
+add_executable(LoginWorldNetFrameWorkTests tests/loginworldnetframeworktests.cpp)
 target_link_libraries(LoginWorldNetFrameWorkTests PRIVATE FiestaClientCore)
 
-add_executable(NetMgrTests
-    tests/netmgrtests.cpp
-)
+add_executable(NetMgrTests tests/netmgrtests.cpp)
 target_link_libraries(NetMgrTests PRIVATE FiestaClientCore)
 
-add_executable(CharSelectNetTests
-    tests/charselectnettests.cpp
-)
+add_executable(CharSelectNetTests tests/charselectnettests.cpp)
 target_link_libraries(CharSelectNetTests PRIVATE FiestaClientCore)
 
 if(MSVC)
