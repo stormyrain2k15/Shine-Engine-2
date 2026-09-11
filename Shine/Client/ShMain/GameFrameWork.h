@@ -22,6 +22,11 @@ public:
         std::shared_ptr<Net> zoneNet,
         std::shared_ptr<Net> worldMgrNet,
         Shine::Protocol::TW2012::MapLoginAck mapLogin);
+    GameFrameWork(
+        std::shared_ptr<Net> zoneNet,
+        std::shared_ptr<Net> worldMgrNet,
+        Shine::Protocol::TW2012::MapLoginAck mapLogin,
+        std::vector<Shine::Protocol::Frame> deferredWorldFrames);
 
     void ProcessZoneNetMsg(Shine::ByteView bytes);
     void ProcessWorldMgrNetMsg(Shine::ByteView bytes);
