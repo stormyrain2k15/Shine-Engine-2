@@ -33,10 +33,25 @@ bool AllowedPayload(Shine::ByteView payload) {
     return payload.size() == 2 && ReadU16LE(payload, 0) != 0;
 }
 
+Shine::ByteVector RetailTwVersionPayload() {
+    return Shine::ByteVector{0xD8, 0x07, 0x01, 0x0A, 0x00};
+}
+
+Shine::ByteVector RetailTwXTrapPayload() {
+    return Shine::ByteVector{
+        0x1D,
+        '3', '3', 'B', '5', '4', '3', 'B', '0', 'C', 'A', '6', 'E', '7', 'C',
+        '4', '1', 'E', '5', 'D', '1', 'D', '0', '6', '5', '1', '3', '0', '7',
+        0x00,
+    };
+}
+
 } // namespace
 
 AccountFrameWork::AccountFrameWork(SendSink sendSink)
-    : sendSink_(std::move(sendSink)) {}
+    : sendSink_(std::move(sendSink)),
+      versionPayload_(RetailTwVersionPayload()),
+      xtrapPayload_(RetailTwXTrapPayload()) {}
 
 void AccountFrameWork::OnConnected() {
     if (state_ != AccountState::Disconnected) {
@@ -194,10 +209,7 @@ void AccountFrameWork::On_NC_USER_CLIENT_RIGHTVERSION_CHECK_ACK(
         return;
     }
 
-    state_ = AccountState::AwaitingXTrapAck;
-    if (!NcUserXtrapReq() && state_ != AccountState::Failed) {
-        Fail("failed to send TW2012 XTrap request");
-    }
+    state_ = AccountState::ReadyForLogin;
 }
 
 void AccountFrameWork::On_NC_USER_XTRAP_ACK(const Shine::Protocol::Frame& frame) {
@@ -210,7 +222,7 @@ void AccountFrameWork::On_NC_USER_XTRAP_ACK(const Shine::Protocol::Frame& frame)
         return;
     }
 
-    state_ = AccountState::ReadyForLogin;
+    state_ = AccountState::WorldSelect;
 }
 
 void AccountFrameWork::On_NC_USER_LOGIN_ACK(const Shine::Protocol::Frame& frame) {
@@ -219,7 +231,11 @@ void AccountFrameWork::On_NC_USER_LOGIN_ACK(const Shine::Protocol::Frame& frame)
         return;
     }
     if (!ParseWorldList(frame.payload)) return;
-    state_ = AccountState::WorldSelect;
+
+    state_ = AccountState::AwaitingXTrapAck;
+    if (!NcUserXtrapReq() && state_ != AccountState::Failed) {
+        Fail("failed to send TW2012 XTrap request");
+    }
 }
 
 void AccountFrameWork::On_NC_USER_LOGINFAIL_ACK(const Shine::Protocol::Frame& frame) {
