@@ -1,11 +1,12 @@
 #include "twloginidentity.h"
 
-#include "Protocol/TW2012/LoginPackets.h"
-
 #include <utility>
 
-Shine::Result<TwLoginIdentity> BuildTwLoginIdentity(const LaunchOptions& options) {
-    using namespace Shine::Protocol::TW2012;
+Shine::Result<Shine::Protocol::TW2012::TwLoginIdentity> BuildTwLoginIdentity(
+    const LaunchOptions& options) {
+    using Shine::Protocol::TW2012::TwLoginIdentity;
+    using Shine::Protocol::TW2012::kUidWidth;
+    using Shine::Protocol::TW2012::kUsernameWidth;
 
     if (options.loginHost.empty()) {
         return Shine::Result<TwLoginIdentity>::Failure(
