@@ -23,6 +23,8 @@ struct ZoneTransfer {
     std::uint16_t port{};
     std::uint8_t slot{};
     std::int32_t charNo{};
+    std::uint16_t worldManagerHandle{};
+    std::string characterId;
 };
 
 class CharSelectFrameWork {
