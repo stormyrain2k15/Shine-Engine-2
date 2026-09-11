@@ -41,17 +41,25 @@ add_executable(NetMgrTests
 )
 target_link_libraries(NetMgrTests PRIVATE FiestaClientCore)
 
+add_executable(CharSelectNetTests
+    tests/charselectnettests.cpp
+)
+target_link_libraries(CharSelectNetTests PRIVATE FiestaClientCore)
+
 if(MSVC)
     target_compile_options(AccountFrameWorkTests PRIVATE /W4)
     target_compile_options(LoginWorldNetFrameWorkTests PRIVATE /W4)
     target_compile_options(NetMgrTests PRIVATE /W4)
+    target_compile_options(CharSelectNetTests PRIVATE /W4)
 else()
     target_compile_options(AccountFrameWorkTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     target_compile_options(LoginWorldNetFrameWorkTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     target_compile_options(NetMgrTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(CharSelectNetTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
 enable_testing()
 add_test(NAME AccountFrameWorkTests COMMAND AccountFrameWorkTests)
 add_test(NAME LoginWorldNetFrameWorkTests COMMAND LoginWorldNetFrameWorkTests)
 add_test(NAME NetMgrTests COMMAND NetMgrTests)
+add_test(NAME CharSelectNetTests COMMAND CharSelectNetTests)
