@@ -140,6 +140,25 @@ void Server::ServeZoneService(
         return connection->IsOpen();
     };
 
+    const auto sendServerTime = [&]() {
+        const std::time_t now = std::time(nullptr);
+        std::tm localTime{};
+        if (localtime_s(&localTime, &now) != 0) {
+            log("NC_MISC_TIMEFROMWORLD_CMD localtime_s failed");
+            return false;
+        }
+        if (!sendFrame(Protocol::Frame{
+                kTimeFromWorld.wire,
+                EncodeTimeFromWorld(ToServerTimeFields(localTime))})) {
+            return false;
+        }
+        log("NC_MISC_TIMEFROMWORLD_CMD 0x0821 sent " +
+            std::to_string(localTime.tm_hour) + ':' +
+            std::to_string(localTime.tm_min) + ':' +
+            std::to_string(localTime.tm_sec));
+        return true;
+    };
+
     if (!sendFrame(Protocol::Frame{kS2SConnectionReady.wire, EncodeS2SConnectionReady()})) {
         connection->Close();
         return;
@@ -176,7 +195,6 @@ void Server::ServeZoneService(
                 connection->Close();
                 return;
             }
-
             ByteVector rawFrame(
                 pending.begin(),
                 pending.begin() + static_cast<std::ptrdiff_t>(probe.totalBytes));
@@ -222,6 +240,10 @@ void Server::ServeZoneService(
                 log("Zone S2S authenticated server=6 world=" +
                     std::to_string(request.value().serverFromWorldNum) +
                     " zone=" + std::to_string(request.value().serverFromZoneNum));
+                if (!sendServerTime()) {
+                    connection->Close();
+                    return;
+                }
                 continue;
             }
 
@@ -261,6 +283,11 @@ void Server::ServeZoneService(
                         " wldmanhandle=" + std::to_string(key.value().worldManagerHandle) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber));
                     continue;
+                }
+
+                if (!sendServerTime()) {
+                    connection->Close();
+                    return;
                 }
 
                 CharacterRegisterNumberAck ack;
@@ -647,7 +674,6 @@ void Server::ServePlayer(
             }
 
             if (frame.opcode != kAvatarCreateRequest.wire) continue;
-
             if (!authenticatedAccountId) {
                 Log("AVATAR_CREATE_REQ rejected before world authentication");
                 connection->Close();
