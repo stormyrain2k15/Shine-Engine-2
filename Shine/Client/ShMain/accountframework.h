@@ -49,6 +49,7 @@ public:
     void OnConnected();
     void ProcessNetMsg(Shine::ByteView bytes);
 
+    bool TryUserLogin(const Shine::Protocol::TW2012::TwLoginIdentity& identity);
     bool TryUserLogin(std::string_view username,
                       std::string_view serial,
                       std::string_view uid,
