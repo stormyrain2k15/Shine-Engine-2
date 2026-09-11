@@ -141,6 +141,37 @@ void TestAdoptsDeferredWorldManagerBootstrap() {
     CHECK(game.worldMgrFrames()[2].payload.size() == 74);
 }
 
+void TestRequestsPostHandoffWorldOptionsOnceOnExistingCipherStream() {
+    std::vector<ByteVector> worldWrites;
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([&](ByteView bytes) {
+        worldWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+
+    constexpr std::uint16_t worldSeed = 317;
+    CHECK(worldNet->SetXorPosition(worldSeed));
+
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+    CHECK(game.RequestPostHandoffWorldOptions());
+    CHECK(game.postHandoffWorldOptionsRequested());
+    CHECK(worldWrites.size() == 3);
+
+    XorCipher verifier(worldSeed);
+    const auto shortcut = DecodeClientFrame(worldWrites[0], verifier);
+    const auto window = DecodeClientFrame(worldWrites[1], verifier);
+    const auto auxiliary = DecodeClientFrame(worldWrites[2], verifier);
+
+    CHECK(shortcut.opcode == kCharacterOptionShortcutSizeRequest.wire);
+    CHECK(shortcut.payload.empty());
+    CHECK(window.opcode == kCharacterOptionWindowPositionRequest.wire);
+    CHECK(window.payload.empty());
+    CHECK(auxiliary.opcode == kPostHandoffAuxRequest.wire);
+    CHECK(auxiliary.payload.empty());
+
+    CHECK(!game.RequestPostHandoffWorldOptions());
+    CHECK(worldWrites.size() == 3);
+}
+
 void TestMissingNetworkFails() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
     GameFrameWork game(nullptr, worldNet, MakeMapLogin());
@@ -155,6 +186,7 @@ int main() {
     TestZoneAndWorldCipherStreamsRemainIndependent();
     TestPostLoginServerFramesDispatchWithoutRendering();
     TestAdoptsDeferredWorldManagerBootstrap();
+    TestRequestsPostHandoffWorldOptionsOnceOnExistingCipherStream();
     TestMissingNetworkFails();
     std::cout << "GAME_FRAMEWORK_TESTS=PASS\n";
     return 0;
