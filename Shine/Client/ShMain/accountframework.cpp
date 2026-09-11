@@ -100,6 +100,10 @@ void AccountFrameWork::ProcessNetMsg(Shine::ByteView bytes) {
     }
 }
 
+bool AccountFrameWork::TryUserLogin(const TwLoginIdentity& identity) {
+    return TryUserLogin(identity.username, identity.serial, identity.uid, identity.sid);
+}
+
 bool AccountFrameWork::TryUserLogin(std::string_view username,
                                     std::string_view serial,
                                     std::string_view uid,
