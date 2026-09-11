@@ -1,8 +1,11 @@
 #include "TestSupport.h"
 #include "Protocol/TW2012/MidPackets.h"
+#include "Protocol/TW2012/MiscPackets.h"
+#include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "Protocol/TW2012/ZonePackets.h"
 #include "TW2012/Zone/MidBootstrapSession.h"
+#include "TW2012/Zone/ServerTimeState.h"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +17,7 @@ using namespace Shine::Protocol;
 using namespace Shine::Protocol::TW2012;
 using Shine::TW2012::Zone::kRetailWorldManagerSessionCount;
 using Shine::TW2012::Zone::MidBootstrapSession;
+using Shine::TW2012::Zone::ServerTimeState;
 
 namespace {
 MidName3 Name(const char* text) {
@@ -97,6 +101,34 @@ int main() {
         CHECK(regist.payload[last + 14] == 0x00);
     }
     CHECK(session.authenticated());
+
+    const ServerTimeFields authoritativeTime{
+        .second = 41,
+        .minute = 22,
+        .hour = 19,
+        .monthDay = 10,
+        .month = 8,
+        .year = 126,
+        .weekDay = 4,
+        .yearDay = 252,
+        .isDst = 1,
+    };
+    auto timeUpdate = session.OnFrame(Frame{
+        kTimeFromWorld.wire,
+        EncodeTimeFromWorld(authoritativeTime)});
+    CHECK(timeUpdate.ok());
+    CHECK(timeUpdate.ok() && !timeUpdate.value().has_value());
+    const auto storedTime = ServerTimeState::Instance().Current();
+    CHECK(storedTime.has_value());
+    if (storedTime.has_value()) {
+        CHECK(storedTime->hour == 19);
+        CHECK(storedTime->minute == 22);
+        CHECK(storedTime->second == 41);
+        CHECK(storedTime->year == 126);
+    }
+
+    auto malformedTime = session.OnFrame(Frame{kTimeFromWorld.wire, ByteVector(35, 0)});
+    CHECK(!malformedTime.ok());
 
     auto mapInfo = session.OnFrame(Frame{kMidGetMapInfoRequest.wire, requestPayload});
     CHECK(mapInfo.ok());
