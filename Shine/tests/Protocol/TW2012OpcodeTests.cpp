@@ -1,5 +1,8 @@
 #include "TestSupport.h"
+#include "Protocol/TW2012/MiscPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
+
+#include <cstdint>
 
 using namespace Shine::Protocol::TW2012;
 
@@ -22,6 +25,44 @@ int main() {
     CHECK(kXTrapAck.wire == 0x0C05);
     CHECK(kWorldStatusRequest.wire == 0x0C1B);
     CHECK(kWorldStatusAck.wire == 0x0C1C);
+
+    CHECK(kTimeFromWorld.normalized == 0x0221);
+    CHECK(kTimeFromWorld.wire == 0x0821);
+    CHECK(kServerTimeNotify.normalized == 0x0249);
+    CHECK(kServerTimeNotify.wire == 0x0849);
+
+    const ServerTimeFields serverTime{
+        .second = 17,
+        .minute = 25,
+        .hour = 20,
+        .monthDay = 10,
+        .month = 8,
+        .year = 126,
+        .weekDay = 4,
+        .yearDay = 252,
+        .isDst = -1,
+    };
+    const auto timeFromWorld = EncodeTimeFromWorld(serverTime);
+    CHECK(timeFromWorld.size() == kTimeFromWorldPayloadSize);
+    CHECK(timeFromWorld[0] == 17);
+    CHECK(timeFromWorld[4] == 25);
+    CHECK(timeFromWorld[8] == 20);
+    CHECK(timeFromWorld[32] == 0xFF);
+    CHECK(timeFromWorld[35] == 0xFF);
+
+    const auto decodedTime = DecodeTimeFromWorld(timeFromWorld);
+    CHECK(decodedTime.ok());
+    if (decodedTime.ok()) {
+        CHECK(decodedTime.value().year == 126);
+        CHECK(decodedTime.value().isDst == -1);
+    }
+    CHECK(!DecodeTimeFromWorld(
+        ByteView(timeFromWorld.data(), timeFromWorld.size() - 1)).ok());
+
+    const auto serverTimeNotify =
+        EncodeServerTimeNotify(serverTime, static_cast<std::int8_t>(-8));
+    CHECK(serverTimeNotify.size() == kServerTimeNotifyPayloadSize);
+    CHECK(serverTimeNotify[36] == 0xF8);
 
     // 2026-09-08 TW retail long-run capture: combat, items, storage, quest,
     // skill cooldown and auction traffic. Names/sizes are cross-checked with
