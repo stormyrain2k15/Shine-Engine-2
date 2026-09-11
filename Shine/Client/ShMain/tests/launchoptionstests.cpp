@@ -27,6 +27,7 @@ void TestRetailBatchSyntax() {
     auto parsed = ParseLaunchOptions(args);
     CHECK(parsed.ok());
     CHECK(parsed.value().loginHost == "127.0.0.1");
+    CHECK(parsed.value().loginPort == 9010);
     CHECK(parsed.value().username == "testtest");
 }
 
@@ -42,6 +43,7 @@ void TestOrderIsNotSignificant() {
     auto parsed = ParseLaunchOptions(args);
     CHECK(parsed.ok());
     CHECK(parsed.value().loginHost == "127.0.0.1");
+    CHECK(parsed.value().loginPort == 9010);
     CHECK(parsed.value().username == "testtest");
 }
 
