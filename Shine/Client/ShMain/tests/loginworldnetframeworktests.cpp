@@ -155,6 +155,13 @@ void TestSeedSendsLoginWorldAndParsesRoster() {
     constexpr std::uint16_t sessionHandle = 0x1234;
     framework.ProcessNetMsg(ServerFrame(kLoginWorldAck.wire, OneAvatarRoster(sessionHandle)));
 
+    CHECK(framework.state() == LoginWorldState::AwaitingGameTimeAck);
+    CHECK(writes.size() == 2);
+    auto gameTimeReq = DecodeClientFrame(writes[1], verifier);
+    CHECK(gameTimeReq.opcode == kGameTimeRequest.wire);
+    CHECK(gameTimeReq.payload.empty());
+
+    framework.ProcessNetMsg(ServerFrame(kGameTimeAck.wire, ByteVector{20, 25, 17}));
     CHECK(framework.state() == LoginWorldState::CharacterSelect);
     CHECK(framework.sessionHandle() == sessionHandle);
     CHECK(framework.avatars().size() == 1);
