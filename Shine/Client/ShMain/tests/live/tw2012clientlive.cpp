@@ -10,6 +10,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -87,7 +89,52 @@ Shine::Result<WorldTransfer> RunLogin(
     }
 }
 
-Shine::Result<LiveCharacterSelect> RunWorldManager(const WorldTransfer& transfer);
+Shine::Result<LiveCharacterSelect> RunWorldManager(const WorldTransfer& transfer) {
+    auto connected = Shine::Net::ConnectTcp(transfer.host, transfer.port);
+    if (!connected.ok()) {
+        return Shine::Result<LiveCharacterSelect>::Failure(
+            "TW2012 WorldManager connect failed: " + connected.error());
+    }
+
+    auto connection = std::move(connected).value();
+    LoginWorldNetFrameWork framework(transfer, [&connection](Shine::ByteView bytes) {
+        connection->Send(bytes);
+    });
+    framework.OnConnected();
+
+    std::array<Shine::Byte, 4096> buffer{};
+    for (;;) {
+        if (framework.state() == LoginWorldState::Failed) {
+            return Shine::Result<LiveCharacterSelect>::Failure(framework.error());
+        }
+
+        if (framework.state() == LoginWorldState::CharacterSelect) {
+            if (!framework.gameTime().has_value()) {
+                return Shine::Result<LiveCharacterSelect>::Failure(
+                    "TW2012 WorldManager reached CharacterSelect without GameTime");
+            }
+
+            LiveCharacterSelect ready;
+            ready.sessionHandle = framework.sessionHandle();
+            ready.gameTime = *framework.gameTime();
+            ready.avatars = framework.avatars();
+            return Shine::Result<LiveCharacterSelect>::Success(std::move(ready));
+        }
+
+        auto received = connection->Receive(Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<LiveCharacterSelect>::Failure(
+                "TW2012 WorldManager receive failed: " + received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<LiveCharacterSelect>::Failure(
+                "TW2012 WorldManager disconnected before CharacterSelect");
+        }
+
+        framework.ProcessNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
 
 int main(int argc, char** argv) {
     std::vector<std::string> args;
@@ -120,6 +167,22 @@ int main(int argc, char** argv) {
         if (!characterSelect.ok()) {
             std::cerr << characterSelect.error() << '\n';
             return 1;
+        }
+
+        const auto& ready = characterSelect.value();
+        std::cout << "TW2012_CLIENT_LIVE=CHARACTER_SELECT\n";
+        std::cout << "session_handle=" << ready.sessionHandle << '\n';
+        std::cout << "game_time="
+                  << std::setfill('0') << std::setw(2)
+                  << static_cast<unsigned>(ready.gameTime.hour) << ':'
+                  << std::setw(2) << static_cast<unsigned>(ready.gameTime.minute) << ':'
+                  << std::setw(2) << static_cast<unsigned>(ready.gameTime.second)
+                  << std::setfill(' ') << '\n';
+        std::cout << "avatars=" << ready.avatars.size() << '\n';
+        for (const auto& avatar : ready.avatars) {
+            std::cout << "slot=" << static_cast<unsigned>(avatar.slot)
+                      << " char_no=" << avatar.charNo
+                      << " name=" << avatar.name << '\n';
         }
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';
