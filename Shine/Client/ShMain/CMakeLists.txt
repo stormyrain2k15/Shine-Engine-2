@@ -50,6 +50,20 @@ target_link_libraries(TwLoginIdentityTests PRIVATE FiestaClientCore)
 add_executable(GameFrameWorkTests tests/gameframeworktests.cpp)
 target_link_libraries(GameFrameWorkTests PRIVATE FiestaClientCore)
 
+if(WIN32)
+    add_executable(Tw2012ClientLiveProbe
+        tests/live/tw2012clientlive.cpp
+        ../../src/Net/WinSockRuntime.cpp
+        ../../src/Net/TcpConnection.cpp
+        ../../src/Net/TcpClient.cpp
+    )
+    target_link_libraries(Tw2012ClientLiveProbe PRIVATE FiestaClientCore ws2_32)
+    target_include_directories(Tw2012ClientLiveProbe PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../src"
+    )
+    target_compile_options(Tw2012ClientLiveProbe PRIVATE /W4)
+endif()
+
 if(MSVC)
     target_compile_options(AccountFrameWorkTests PRIVATE /W4)
     target_compile_options(LoginWorldNetFrameWorkTests PRIVATE /W4)
