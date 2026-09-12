@@ -62,6 +62,7 @@ void LoginWorldNetFrameWork::OnConnected() {
     worldMgrNet_->ResetStream();
     sessionHandle_ = 0;
     avatars_.clear();
+    gameTime_.reset();
     state_ = LoginWorldState::AwaitingSeed;
 }
 
@@ -91,6 +92,10 @@ void LoginWorldNetFrameWork::DispatchFrame(const Shine::Protocol::Frame& frame) 
     }
     if (frame.opcode == kLoginWorldAck.wire) {
         On_NC_USER_LOGINWORLD_ACK(frame);
+        return;
+    }
+    if (frame.opcode == kGameTimeAck.wire) {
+        On_NC_MISC_GAMETIME_ACK(frame);
         return;
     }
 
@@ -128,6 +133,21 @@ void LoginWorldNetFrameWork::On_NC_USER_LOGINWORLD_ACK(const Shine::Protocol::Fr
     }
 
     if (!ParseAvatarRoster(frame.payload)) return;
+    if (!NcMiscGameTimeReq()) return;
+    state_ = LoginWorldState::AwaitingGameTimeAck;
+}
+
+void LoginWorldNetFrameWork::On_NC_MISC_GAMETIME_ACK(const Shine::Protocol::Frame& frame) {
+    if (state_ != LoginWorldState::AwaitingGameTimeAck) {
+        Fail("GAMETIME_ACK received outside AwaitingGameTimeAck state");
+        return;
+    }
+    if (frame.payload.size() != 3) {
+        Fail("TW2012 GAMETIME_ACK must contain exactly three bytes");
+        return;
+    }
+
+    gameTime_ = ClientGameTime{frame.payload[0], frame.payload[1], frame.payload[2]};
     state_ = LoginWorldState::CharacterSelect;
 }
 
@@ -146,6 +166,18 @@ bool LoginWorldNetFrameWork::NcUserLoginWorldReq() {
         return false;
     }
     if (!worldMgrNet_->SendFrame(kLoginWorldRequest.wire, std::move(payload))) {
+        Fail(worldMgrNet_->error());
+        return false;
+    }
+    return true;
+}
+
+bool LoginWorldNetFrameWork::NcMiscGameTimeReq() {
+    if (!worldMgrNet_) {
+        Fail("LoginWorldNetFrameWork has no WorldManager Net");
+        return false;
+    }
+    if (!worldMgrNet_->SendFrame(kGameTimeRequest.wire, {})) {
         Fail(worldMgrNet_->error());
         return false;
     }
