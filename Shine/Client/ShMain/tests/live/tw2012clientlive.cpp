@@ -7,13 +7,78 @@
 #include "Net/TcpConnection.h"
 #include "Net/WinSockRuntime.h"
 
+#include <array>
+#include <cstddef>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
-    const Shine::Protocol::TW2012::TwLoginIdentity& identity);
+    const Shine::Protocol::TW2012::TwLoginIdentity& identity) {
+    auto connected = Shine::Net::ConnectTcp(options.loginHost, options.loginPort);
+    if (!connected.ok()) {
+        return Shine::Result<WorldTransfer>::Failure(
+            "TW2012 Login connect failed: " + connected.error());
+    }
+
+    auto connection = std::move(connected).value();
+    AccountFrameWork framework([&connection](Shine::ByteView bytes) {
+        connection->Send(bytes);
+    });
+    framework.OnConnected();
+
+    bool loginSubmitted = false;
+    bool worldSelected = false;
+    std::array<Shine::Byte, 4096> buffer{};
+
+    for (;;) {
+        if (framework.state() == AccountState::Failed) {
+            return Shine::Result<WorldTransfer>::Failure(framework.error());
+        }
+
+        if (framework.state() == AccountState::ReadyForLogin && !loginSubmitted) {
+            loginSubmitted = true;
+            if (!framework.TryUserLogin(identity)) {
+                return Shine::Result<WorldTransfer>::Failure(framework.error());
+            }
+        }
+
+        if (framework.state() == AccountState::WorldSelect && !worldSelected) {
+            if (framework.worlds().empty()) {
+                return Shine::Result<WorldTransfer>::Failure(
+                    "TW2012 Login returned an empty world list");
+            }
+
+            worldSelected = true;
+            if (!framework.WorldSelectOk(framework.worlds().front().id)) {
+                return Shine::Result<WorldTransfer>::Failure(framework.error());
+            }
+        }
+
+        if (framework.state() == AccountState::WorldTransferReady) {
+            if (!framework.worldTransfer().has_value()) {
+                return Shine::Result<WorldTransfer>::Failure(
+                    "TW2012 Login reached transfer-ready without transfer data");
+            }
+            return Shine::Result<WorldTransfer>::Success(*framework.worldTransfer());
+        }
+
+        auto received = connection->Receive(Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<WorldTransfer>::Failure(
+                "TW2012 Login receive failed: " + received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<WorldTransfer>::Failure(
+                "TW2012 Login disconnected before world transfer");
+        }
+
+        framework.ProcessNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
 
 int main(int argc, char** argv) {
     std::vector<std::string> args;
