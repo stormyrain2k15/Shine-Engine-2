@@ -9,10 +9,17 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
+
+struct LiveCharacterSelect {
+    std::uint16_t sessionHandle{};
+    ClientGameTime gameTime{};
+    std::vector<ClientAvatarInfo> avatars;
+};
 
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
@@ -80,6 +87,8 @@ Shine::Result<WorldTransfer> RunLogin(
     }
 }
 
+Shine::Result<LiveCharacterSelect> RunWorldManager(const WorldTransfer& transfer);
+
 int main(int argc, char** argv) {
     std::vector<std::string> args;
     args.reserve(static_cast<std::size_t>(argc));
@@ -104,6 +113,12 @@ int main(int argc, char** argv) {
         const auto transfer = RunLogin(options.value(), identity.value());
         if (!transfer.ok()) {
             std::cerr << transfer.error() << '\n';
+            return 1;
+        }
+
+        const auto characterSelect = RunWorldManager(transfer.value());
+        if (!characterSelect.ok()) {
+            std::cerr << characterSelect.error() << '\n';
             return 1;
         }
     } catch (const std::exception& ex) {
