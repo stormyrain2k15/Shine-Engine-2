@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@ enum class LoginWorldState {
     Disconnected,
     AwaitingSeed,
     AwaitingLoginWorldAck,
+    AwaitingGameTimeAck,
     CharacterSelect,
     Failed,
 };
@@ -36,6 +38,12 @@ struct ClientAvatarInfo {
     std::int32_t y{};
 };
 
+struct ClientGameTime {
+    std::uint8_t hour{};
+    std::uint8_t minute{};
+    std::uint8_t second{};
+};
+
 class LoginWorldNetFrameWork {
 public:
     using SendSink = Net::SendSink;
@@ -51,6 +59,7 @@ public:
     [[nodiscard]] LoginWorldState state() const noexcept { return state_; }
     [[nodiscard]] std::uint16_t sessionHandle() const noexcept { return sessionHandle_; }
     [[nodiscard]] const std::vector<ClientAvatarInfo>& avatars() const noexcept { return avatars_; }
+    [[nodiscard]] const std::optional<ClientGameTime>& gameTime() const noexcept { return gameTime_; }
     [[nodiscard]] const std::shared_ptr<Net>& worldMgrNet() const noexcept { return worldMgrNet_; }
     [[nodiscard]] const std::string& error() const noexcept { return error_; }
 
@@ -58,8 +67,10 @@ private:
     void DispatchFrame(const Shine::Protocol::Frame& frame);
     void On_NC_MISC_SEED_ACK(const Shine::Protocol::Frame& frame);
     void On_NC_USER_LOGINWORLD_ACK(const Shine::Protocol::Frame& frame);
+    void On_NC_MISC_GAMETIME_ACK(const Shine::Protocol::Frame& frame);
 
     bool NcUserLoginWorldReq();
+    bool NcMiscGameTimeReq();
     bool ParseAvatarRoster(Shine::ByteView payload);
     void Fail(std::string message);
 
@@ -68,5 +79,6 @@ private:
     LoginWorldState state_{LoginWorldState::Disconnected};
     std::uint16_t sessionHandle_{};
     std::vector<ClientAvatarInfo> avatars_;
+    std::optional<ClientGameTime> gameTime_;
     std::string error_;
 };
