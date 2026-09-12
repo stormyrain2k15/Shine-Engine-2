@@ -18,3 +18,12 @@ jobs:
         run: cmake --build build-client --config Release --parallel 2
       - name: Run client tests
         run: ctest --test-dir build-client --output-on-failure
+
+  client-live-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure client slice
+        run: cmake -S Shine/Client/ShMain -B build-client-live
+      - name: Build live probe
+        run: cmake --build build-client-live --config Release --target Tw2012ClientLiveProbe
