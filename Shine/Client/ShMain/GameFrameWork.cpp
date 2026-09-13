@@ -3,6 +3,7 @@
 #include "Protocol/TW2012/Opcodes.h"
 
 #include <cstddef>
+#include <optional>
 #include <utility>
 
 using namespace Shine::Protocol::TW2012;
@@ -27,6 +28,13 @@ AbStateInformation ReadAbStateInformation(Shine::ByteView bytes, std::size_t off
         ReadU32(bytes, offset + 4U),
         ReadU32(bytes, offset + 8U),
     };
+}
+
+std::optional<NpcShopKind> ShopKindForOpcode(std::uint16_t opcode) {
+    if (opcode == kMenuShopTableWeapon.wire) return NpcShopKind::Weapon;
+    if (opcode == kMenuShopTableSkill.wire) return NpcShopKind::Skill;
+    if (opcode == kMenuShopTableItem.wire) return NpcShopKind::Item;
+    return std::nullopt;
 }
 
 } // namespace
@@ -152,6 +160,58 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         if (!m_spZoneNet->SendFrame(kNpcMenuOpenAck.wire, Shine::ByteVector{1U})) {
             Fail(m_spZoneNet->error());
         }
+        return;
+    }
+
+    if (const auto kind = ShopKindForOpcode(frame.opcode)) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() < 4U) {
+            Fail("TW2012 NPC shop table payload must include count and NPC handle");
+            return;
+        }
+        const std::size_t count = ReadU16(payload, 0U);
+        const auto handle = ReadU16(payload, 2U);
+        if (count > 1000U) {
+            Fail("TW2012 NPC shop table count exceeds retail capacity");
+            return;
+        }
+        if (handle == 0U || handle == 0xFFFFU) {
+            Fail("TW2012 NPC shop table contains an invalid NPC handle");
+            return;
+        }
+        const std::size_t expectedSize = 4U + count * 3U;
+        if (payload.size() != expectedSize) {
+            Fail("TW2012 NPC shop table payload size does not match item count");
+            return;
+        }
+
+        ClientNpcShopTable table;
+        table.kind = *kind;
+        table.npcHandle = handle;
+        table.entries.reserve(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            const std::size_t base = 4U + index * 3U;
+            table.entries.push_back(NpcShopMenuEntry{
+                payload[base],
+                ReadU16(payload, base + 1U),
+            });
+        }
+        npcShopTables_.push_back(std::move(table));
+        return;
+    }
+
+    if (frame.opcode == kMenuOpenStorage.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 13U) {
+            Fail("TW2012 0x3C08 storage-open payload must be exactly 13 bytes");
+            return;
+        }
+        ClientStorageOpenPage page;
+        page.page = payload[9U];
+        for (std::size_t i = 0; i < page.raw.size(); ++i) {
+            page.raw[i] = payload[i];
+        }
+        storageOpenPages_.push_back(page);
         return;
     }
 
