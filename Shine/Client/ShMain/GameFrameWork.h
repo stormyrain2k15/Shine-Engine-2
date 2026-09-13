@@ -74,6 +74,20 @@ struct ClientSkillFieldHitStart {
     std::uint16_t attackSequence{};
 };
 
+struct ClientSkillDamageTarget {
+    std::uint16_t handle{};
+    std::array<Shine::Byte, 2U> flags{};
+    std::uint32_t hpChange{};
+    std::uint32_t restHp{};
+    std::uint16_t hpChangeOrder{};
+};
+
+struct ClientSkillDamageEvent {
+    std::uint16_t index{};
+    std::uint16_t casterHandle{};
+    std::vector<ClientSkillDamageTarget> targets;
+};
+
 struct ClientSkillCooldown {
     std::uint16_t skillId{};
     std::uint32_t cooldownValue{};
@@ -163,6 +177,9 @@ public:
     [[nodiscard]] const std::vector<ClientSkillFieldHitStart>& skillFieldHitStarts() const noexcept {
         return skillFieldHitStarts_;
     }
+    [[nodiscard]] const std::vector<ClientSkillDamageEvent>& skillDamageEvents() const noexcept {
+        return skillDamageEvents_;
+    }
     [[nodiscard]] const std::vector<ClientSkillCooldown>& skillCooldowns() const noexcept {
         return skillCooldowns_;
     }
@@ -195,6 +212,7 @@ private:
     std::size_t skillCastSuccessCount_{};
     std::vector<ClientSkillObjectHitStart> skillObjectHitStarts_;
     std::vector<ClientSkillFieldHitStart> skillFieldHitStarts_;
+    std::vector<ClientSkillDamageEvent> skillDamageEvents_;
     std::vector<ClientSkillCooldown> skillCooldowns_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
