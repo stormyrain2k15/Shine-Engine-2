@@ -49,7 +49,10 @@ add_executable(TwLoginIdentityTests tests/twloginidentitytests.cpp)
 target_link_libraries(TwLoginIdentityTests PRIVATE FiestaClientCore)
 add_executable(GameFrameWorkTests tests/gameframeworktests.cpp)
 target_link_libraries(GameFrameWorkTests PRIVATE FiestaClientCore)
-add_executable(Tw2012ShnChecksumTests tests/tw2012shnchecksumtests.cpp)
+add_executable(Tw2012ShnChecksumTests
+    tests/tw2012shnchecksumtests.cpp
+    tests/live/tw2012shnchecksum.cpp
+)
 target_link_libraries(Tw2012ShnChecksumTests PRIVATE FiestaClientCore)
 
 if(WIN32)
