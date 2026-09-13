@@ -41,6 +41,22 @@ struct ClientTargetInfo {
     std::uint16_t unknown20{};
 };
 
+enum class ClientMovementKind : std::uint8_t {
+    Walk,
+    Run,
+};
+
+struct ClientMovementUpdate {
+    ClientMovementKind kind{ClientMovementKind::Walk};
+    std::uint16_t handle{};
+    std::uint32_t fromX{};
+    std::uint32_t fromY{};
+    std::uint32_t toX{};
+    std::uint32_t toY{};
+    std::uint16_t speed{};
+    Shine::Byte moveAttr{};
+};
+
 struct ClientAbStateUpdate {
     std::uint16_t handle{};
     Shine::Protocol::TW2012::AbStateInformation info{};
@@ -263,6 +279,9 @@ public:
     [[nodiscard]] const std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob>& visibleMobs() const noexcept {
         return visibleMobs_;
     }
+    [[nodiscard]] const std::vector<ClientMovementUpdate>& movementUpdates() const noexcept {
+        return movementUpdates_;
+    }
     [[nodiscard]] const std::optional<ClientTargetInfo>& targetInfo() const noexcept {
         return targetInfo_;
     }
@@ -321,6 +340,7 @@ private:
         PostHandoffWorldOptionsState::NotStarted};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
+    std::vector<ClientMovementUpdate> movementUpdates_;
     std::optional<ClientTargetInfo> targetInfo_;
     std::optional<std::uint16_t> npcMenuHandle_;
     std::vector<ClientNpcShopTable> npcShopTables_;
