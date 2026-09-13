@@ -145,6 +145,58 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestMoveWalk(
+        std::uint32_t fromX,
+        std::uint32_t fromY,
+        std::uint32_t toX,
+        std::uint32_t toY,
+        Shine::Byte moveAttr) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload;
+        payload.reserve(17U);
+        const auto appendU32 = [&payload](std::uint32_t value) {
+            payload.push_back(static_cast<Shine::Byte>(value & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 8U) & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 16U) & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 24U) & 0xFFU));
+        };
+        appendU32(fromX);
+        appendU32(fromY);
+        appendU32(toX);
+        appendU32(toY);
+        payload.push_back(moveAttr);
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kMoveWalkRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
+    [[nodiscard]] bool RequestMoveRun(
+        std::uint32_t fromX,
+        std::uint32_t fromY,
+        std::uint32_t toX,
+        std::uint32_t toY,
+        Shine::Byte moveAttr) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload;
+        payload.reserve(17U);
+        const auto appendU32 = [&payload](std::uint32_t value) {
+            payload.push_back(static_cast<Shine::Byte>(value & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 8U) & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 16U) & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 24U) & 0xFFU));
+        };
+        appendU32(fromX);
+        appendU32(fromY);
+        appendU32(toX);
+        appendU32(toY);
+        payload.push_back(moveAttr);
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kMoveRunRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
     [[nodiscard]] bool RequestSkillObjectCast(std::uint16_t skillId, std::uint16_t targetHandle) {
         if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
         Shine::ByteVector payload{
