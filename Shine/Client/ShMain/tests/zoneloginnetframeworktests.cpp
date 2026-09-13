@@ -158,6 +158,39 @@ void TestMapLoginAckSendsRetailCompleteCommand() {
     CHECK(complete.payload == ByteVector(32, 0));
 }
 
+void TestMapLoginFailureCapturesWrongDataFileIndex() {
+    std::vector<ByteVector> writes;
+    ZoneLoginNetFrameWork zoneLogin(MakeTransfer(), MakeChecksum(), [&](ByteView bytes) {
+        writes.emplace_back(bytes.begin(), bytes.end());
+    });
+
+    zoneLogin.OnConnected();
+    zoneLogin.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(13)));
+    CHECK(zoneLogin.state() == ZoneLoginState::AwaitingMapLoginAck);
+
+    zoneLogin.ProcessNetMsg(ServerFrame(kMapLoginFailAck.wire, ByteVector{0x47, 0x01, 0x1D}));
+
+    CHECK(zoneLogin.state() == ZoneLoginState::Failed);
+    CHECK(zoneLogin.mapLoginError() == 0x0147);
+    CHECK(zoneLogin.wrongDataFileIndex().has_value());
+    CHECK(*zoneLogin.wrongDataFileIndex() == 0x1D);
+    CHECK(!zoneLogin.error().empty());
+}
+
+void TestMalformedMapLoginFailureFailsWithoutIndex() {
+    ZoneLoginNetFrameWork zoneLogin(MakeTransfer(), MakeChecksum(), [](ByteView) {});
+
+    zoneLogin.OnConnected();
+    zoneLogin.ProcessNetMsg(ServerFrame(kSeedAck.wire, SeedPayload(14)));
+    CHECK(zoneLogin.state() == ZoneLoginState::AwaitingMapLoginAck);
+
+    zoneLogin.ProcessNetMsg(ServerFrame(kMapLoginFailAck.wire, ByteVector{0x47, 0x01}));
+
+    CHECK(zoneLogin.state() == ZoneLoginState::Failed);
+    CHECK(!zoneLogin.wrongDataFileIndex().has_value());
+    CHECK(!zoneLogin.error().empty());
+}
+
 void TestWrongChecksumSizeFailsWithoutTransmit() {
     std::vector<ByteVector> writes;
     ZoneLoginNetFrameWork zoneLogin(MakeTransfer(), ByteVector(959, 0), [&](ByteView bytes) {
@@ -175,6 +208,8 @@ void TestWrongChecksumSizeFailsWithoutTransmit() {
 int main() {
     TestProactiveSeedSendsExactMapLogin();
     TestMapLoginAckSendsRetailCompleteCommand();
+    TestMapLoginFailureCapturesWrongDataFileIndex();
+    TestMalformedMapLoginFailureFailsWithoutIndex();
     TestWrongChecksumSizeFailsWithoutTransmit();
     std::cout << "ZONE_LOGIN_NET_FRAMEWORK_TESTS=PASS\n";
     return 0;
