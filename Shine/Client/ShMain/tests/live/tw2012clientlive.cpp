@@ -35,6 +35,10 @@ struct LiveZoneReady {
     Shine::Protocol::TW2012::MapLoginAck mapLogin;
 };
 
+Shine::Result<bool> RunGameHandoff(
+    LiveWorldSession& worldSession,
+    LiveZoneReady& zoneReady);
+
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
     const Shine::Protocol::TW2012::TwLoginIdentity& identity) {
@@ -306,9 +310,15 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        const auto zoneReady = RunZone(zoneTransfer.value(), checksum.value());
+        auto zoneReady = RunZone(zoneTransfer.value(), checksum.value());
         if (!zoneReady.ok()) {
             std::cerr << zoneReady.error() << '\n';
+            return 1;
+        }
+
+        const auto gameHandoff = RunGameHandoff(worldSession.value(), zoneReady.value());
+        if (!gameHandoff.ok()) {
+            std::cerr << gameHandoff.error() << '\n';
             return 1;
         }
 
@@ -316,6 +326,7 @@ int main(int argc, char** argv) {
         std::cout << "character_handle=" << zoneReady.value().mapLogin.characterHandle << '\n';
         std::cout << "zone_x=" << zoneReady.value().mapLogin.x << '\n';
         std::cout << "zone_y=" << zoneReady.value().mapLogin.y << '\n';
+        std::cout << "post_handoff_world_options=" << (gameHandoff.value() ? "complete" : "incomplete") << '\n';
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';
         return 1;
