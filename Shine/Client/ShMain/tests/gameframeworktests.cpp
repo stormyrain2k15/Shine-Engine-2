@@ -20,6 +20,8 @@ using Shine::Protocol::Frame;
 using Shine::Protocol::TW2012::XorCipher;
 using namespace Shine::Protocol::TW2012;
 
+constexpr std::uint16_t kOpaqueZoneTestOpcode = 0x7FFEU;
+
 #define CHECK(expr)                                                                            \
     do {                                                                                       \
         if (!(expr)) {                                                                         \
@@ -153,15 +155,15 @@ void TestPostLoginServerFramesDispatchWithoutRendering() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
     GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
 
-    game.ProcessZoneNetMsg(ServerFrame(kNpcMenuOpen.wire, ByteVector{0x34, 0x12}));
+    game.ProcessZoneNetMsg(ServerFrame(kOpaqueZoneTestOpcode, ByteVector{1, 2, 3, 4}));
     game.ProcessWorldMgrNetMsg(ServerFrame(
         kCharacterOptionShortcutSizeAck.wire,
         ByteVector{5, 6}));
 
     CHECK(game.state() == GameFrameWorkState::Active);
     CHECK(game.zoneFrames().size() == 1);
-    CHECK(game.zoneFrames()[0].opcode == kNpcMenuOpen.wire);
-    CHECK(game.zoneFrames()[0].payload == ByteVector({0x34, 0x12}));
+    CHECK(game.zoneFrames()[0].opcode == kOpaqueZoneTestOpcode);
+    CHECK(game.zoneFrames()[0].payload == ByteVector({1, 2, 3, 4}));
     CHECK(game.worldMgrFrames().size() == 1);
     CHECK(game.worldMgrFrames()[0].opcode == kCharacterOptionShortcutSizeAck.wire);
     CHECK(game.worldMgrFrames()[0].payload == ByteVector({5, 6}));
@@ -175,8 +177,8 @@ void TestFindsFirstWorldPopulationFrameAfterOtherZoneTraffic() {
     CHECK(game.firstWorldPopulationFrame() == nullptr);
 
     game.ProcessZoneNetMsg(ServerFrame(
-        kNpcMenuOpen.wire,
-        ByteVector{0x34, 0x12}));
+        kOpaqueZoneTestOpcode,
+        ByteVector{0xAA}));
     CHECK(game.firstWorldPopulationFrame() == nullptr);
 
     const auto populationPayload = MakeWorldPopulationPayload();
