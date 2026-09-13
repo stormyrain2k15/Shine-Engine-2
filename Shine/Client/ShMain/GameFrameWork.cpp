@@ -125,6 +125,28 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kSomeoneMoveWalk.wire || frame.opcode == kSomeoneMoveRun.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 21U) {
+            Fail("TW2012 0x2018/0x201A movement payload must be exactly 21 bytes");
+            return;
+        }
+
+        movementUpdates_.push_back(ClientMovementUpdate{
+            frame.opcode == kSomeoneMoveWalk.wire
+                ? ClientMovementKind::Walk
+                : ClientMovementKind::Run,
+            ReadU16(payload, 0U),
+            ReadU32(payload, 2U),
+            ReadU32(payload, 6U),
+            ReadU32(payload, 10U),
+            ReadU32(payload, 14U),
+            ReadU16(payload, 18U),
+            payload[20U],
+        });
+        return;
+    }
+
     if (frame.opcode == kBattleTargetInfo.wire) {
         const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
         if (payload.size() != 22U) {
