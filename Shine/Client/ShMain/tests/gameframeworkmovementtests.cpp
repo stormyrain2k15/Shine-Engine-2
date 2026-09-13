@@ -27,6 +27,8 @@ using namespace Shine::Protocol::TW2012;
         }                                                                                      \
     } while (false)
 
+constexpr std::uint16_t kStopRequestWire = 0x2012U;
+constexpr std::uint16_t kSomeoneStopWire = 0x2013U;
 constexpr std::uint16_t kSomeoneMoveWalkWire = 0x2018U;
 constexpr std::uint16_t kSomeoneMoveRunWire = 0x201AU;
 
@@ -66,6 +68,23 @@ void AppendU32(ByteVector& bytes, std::uint32_t value) {
     bytes.push_back(static_cast<Shine::Byte>((value >> 24U) & 0xFFU));
 }
 
+ByteVector StopRequestPayload(std::uint32_t x, std::uint32_t y) {
+    ByteVector payload;
+    AppendU32(payload, x);
+    AppendU32(payload, y);
+    CHECK(payload.size() == 8U);
+    return payload;
+}
+
+ByteVector StopPayload(std::uint16_t handle, std::uint32_t x, std::uint32_t y) {
+    ByteVector payload;
+    AppendU16(payload, handle);
+    AppendU32(payload, x);
+    AppendU32(payload, y);
+    CHECK(payload.size() == 10U);
+    return payload;
+}
+
 ByteVector MovementPayload(
     std::uint16_t handle,
     std::uint32_t fromX,
@@ -100,6 +119,26 @@ ByteVector MovementRequestPayload(
     payload.push_back(moveAttr);
     CHECK(payload.size() == 17U);
     return payload;
+}
+
+void TestSendsTw2012StopRequest() {
+    std::vector<ByteVector> zoneWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    constexpr std::uint16_t zoneSeed = 37U;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    CHECK(game.RequestStop(0x11223344U, 0x55667788U));
+    CHECK(zoneWrites.size() == 1U);
+
+    XorCipher verifier(zoneSeed);
+    const auto stop = DecodeClientFrame(zoneWrites.front(), verifier);
+    CHECK(stop.opcode == kStopRequestWire);
+    CHECK(stop.payload == StopRequestPayload(0x11223344U, 0x55667788U));
 }
 
 void TestSendsTw2012MovementRequests() {
@@ -145,6 +184,23 @@ void TestSendsTw2012MovementRequests() {
         0x21222324U,
         0x31323334U,
         0x80U));
+}
+
+void TestDecodesTw2012StopStream() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    game.ProcessZoneNetMsg(ServerFrame(
+        kSomeoneStopWire,
+        StopPayload(0x1234U, 0x11223344U, 0x55667788U)));
+
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.stopUpdates().size() == 1U);
+    const auto& stop = game.stopUpdates().front();
+    CHECK(stop.handle == 0x1234U);
+    CHECK(stop.x == 0x11223344U);
+    CHECK(stop.y == 0x55667788U);
 }
 
 void TestDecodesTw2012MovementStream() {
@@ -198,6 +254,24 @@ void TestDecodesTw2012MovementStream() {
     CHECK(game.state() == GameFrameWorkState::Active);
 }
 
+void TestRejectsMalformedStopWidths() {
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    {
+        auto zoneNet = std::make_shared<Net>([](ByteView) {});
+        GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+        game.ProcessZoneNetMsg(ServerFrame(kSomeoneStopWire, ByteVector(9U, 0U)));
+        CHECK(game.state() == GameFrameWorkState::Failed);
+    }
+
+    {
+        auto zoneNet = std::make_shared<Net>([](ByteView) {});
+        GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+        game.ProcessZoneNetMsg(ServerFrame(kSomeoneStopWire, ByteVector(11U, 0U)));
+        CHECK(game.state() == GameFrameWorkState::Failed);
+    }
+}
+
 void TestRejectsNonTwMovementWidths() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
 
@@ -219,8 +293,11 @@ void TestRejectsNonTwMovementWidths() {
 } // namespace
 
 int main() {
+    TestSendsTw2012StopRequest();
     TestSendsTw2012MovementRequests();
+    TestDecodesTw2012StopStream();
     TestDecodesTw2012MovementStream();
+    TestRejectsMalformedStopWidths();
     TestRejectsNonTwMovementWidths();
     std::cout << "GAME_FRAMEWORK_MOVEMENT_TESTS=PASS\n";
     return 0;
