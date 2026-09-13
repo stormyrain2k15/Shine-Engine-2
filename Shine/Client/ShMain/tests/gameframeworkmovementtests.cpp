@@ -1,0 +1,149 @@
+#include "GameFrameWork.h"
+
+#include "Protocol/FrameCodec.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <utility>
+
+namespace {
+
+using Shine::ByteVector;
+using Shine::ByteView;
+using Shine::Protocol::Frame;
+using namespace Shine::Protocol::TW2012;
+
+#define CHECK(expr)                                                                            \
+    do {                                                                                       \
+        if (!(expr)) {                                                                         \
+            std::cerr << "CHECK failed: " #expr " at " << __FILE__ << ':' << __LINE__ << '\n'; \
+            std::exit(1);                                                                      \
+        }                                                                                      \
+    } while (false)
+
+constexpr std::uint16_t kSomeoneMoveWalkWire = 0x2018U;
+constexpr std::uint16_t kSomeoneMoveRunWire = 0x201AU;
+
+ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
+    auto encoded = Shine::Protocol::EncodeFrame(Frame{opcode, std::move(payload)});
+    CHECK(encoded.ok());
+    return std::move(encoded).value();
+}
+
+MapLoginAck MakeMapLogin() {
+    MapLoginAck ack;
+    ack.characterHandle = 0x77U;
+    return ack;
+}
+
+void AppendU16(ByteVector& bytes, std::uint16_t value) {
+    bytes.push_back(static_cast<Shine::Byte>(value & 0xFFU));
+    bytes.push_back(static_cast<Shine::Byte>((value >> 8U) & 0xFFU));
+}
+
+void AppendU32(ByteVector& bytes, std::uint32_t value) {
+    bytes.push_back(static_cast<Shine::Byte>(value & 0xFFU));
+    bytes.push_back(static_cast<Shine::Byte>((value >> 8U) & 0xFFU));
+    bytes.push_back(static_cast<Shine::Byte>((value >> 16U) & 0xFFU));
+    bytes.push_back(static_cast<Shine::Byte>((value >> 24U) & 0xFFU));
+}
+
+ByteVector MovementPayload(
+    std::uint16_t handle,
+    std::uint32_t fromX,
+    std::uint32_t fromY,
+    std::uint32_t toX,
+    std::uint32_t toY,
+    std::uint16_t speed,
+    Shine::Byte moveAttr) {
+    ByteVector payload;
+    AppendU16(payload, handle);
+    AppendU32(payload, fromX);
+    AppendU32(payload, fromY);
+    AppendU32(payload, toX);
+    AppendU32(payload, toY);
+    AppendU16(payload, speed);
+    payload.push_back(moveAttr);
+    CHECK(payload.size() == 21U);
+    return payload;
+}
+
+void TestDecodesTw2012MovementStream() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    game.ProcessZoneNetMsg(ServerFrame(
+        kSomeoneMoveWalkWire,
+        MovementPayload(
+            0x1234U,
+            0x11223344U,
+            0x55667788U,
+            0x99AABBCCU,
+            0xDDEEFF00U,
+            0x1357U,
+            0x01U)));
+
+    game.ProcessZoneNetMsg(ServerFrame(
+        kSomeoneMoveRunWire,
+        MovementPayload(
+            0x4321U,
+            0x01020304U,
+            0x11121314U,
+            0x21222324U,
+            0x31323334U,
+            0x2468U,
+            0x80U)));
+
+    CHECK(game.movementUpdates().size() == 2U);
+
+    const auto& walk = game.movementUpdates()[0];
+    CHECK(walk.kind == ClientMovementKind::Walk);
+    CHECK(walk.handle == 0x1234U);
+    CHECK(walk.fromX == 0x11223344U);
+    CHECK(walk.fromY == 0x55667788U);
+    CHECK(walk.toX == 0x99AABBCCU);
+    CHECK(walk.toY == 0xDDEEFF00U);
+    CHECK(walk.speed == 0x1357U);
+    CHECK(walk.moveAttr == 0x01U);
+
+    const auto& run = game.movementUpdates()[1];
+    CHECK(run.kind == ClientMovementKind::Run);
+    CHECK(run.handle == 0x4321U);
+    CHECK(run.fromX == 0x01020304U);
+    CHECK(run.fromY == 0x11121314U);
+    CHECK(run.toX == 0x21222324U);
+    CHECK(run.toY == 0x31323334U);
+    CHECK(run.speed == 0x2468U);
+    CHECK(run.moveAttr == 0x80U);
+    CHECK(game.state() == GameFrameWorkState::Active);
+}
+
+void TestRejectsNonTwMovementWidths() {
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    {
+        auto zoneNet = std::make_shared<Net>([](ByteView) {});
+        GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+        game.ProcessZoneNetMsg(ServerFrame(kSomeoneMoveWalkWire, ByteVector(20U, 0U)));
+        CHECK(game.state() == GameFrameWorkState::Failed);
+    }
+
+    {
+        auto zoneNet = std::make_shared<Net>([](ByteView) {});
+        GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+        game.ProcessZoneNetMsg(ServerFrame(kSomeoneMoveRunWire, ByteVector(22U, 0U)));
+        CHECK(game.state() == GameFrameWorkState::Failed);
+    }
+}
+
+} // namespace
+
+int main() {
+    TestDecodesTw2012MovementStream();
+    TestRejectsNonTwMovementWidths();
+    std::cout << "GAME_FRAMEWORK_MOVEMENT_TESTS=PASS\n";
+    return 0;
+}
