@@ -93,6 +93,13 @@ struct ClientSkillCooldown {
     std::uint32_t cooldownValue{};
 };
 
+struct ClientItemPickAck {
+    std::uint16_t itemId{};
+    std::uint32_t lot{};
+    std::uint16_t error{};
+    std::uint16_t itemHandle{};
+};
+
 struct ClientNpcShopTable {
     Shine::Protocol::TW2012::NpcShopKind kind{Shine::Protocol::TW2012::NpcShopKind::Item};
     std::uint16_t npcHandle{};
@@ -183,6 +190,9 @@ public:
     [[nodiscard]] const std::vector<ClientSkillCooldown>& skillCooldowns() const noexcept {
         return skillCooldowns_;
     }
+    [[nodiscard]] const std::vector<ClientItemPickAck>& itemPickAcks() const noexcept {
+        return itemPickAcks_;
+    }
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& worldMgrFrames() const noexcept {
         return worldMgrFrames_;
     }
@@ -214,6 +224,7 @@ private:
     std::vector<ClientSkillFieldHitStart> skillFieldHitStarts_;
     std::vector<ClientSkillDamageEvent> skillDamageEvents_;
     std::vector<ClientSkillCooldown> skillCooldowns_;
+    std::vector<ClientItemPickAck> itemPickAcks_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
 };
