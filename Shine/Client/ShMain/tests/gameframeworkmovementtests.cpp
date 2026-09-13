@@ -1,18 +1,22 @@
 #include "GameFrameWork.h"
 
 #include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/XorCipher.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace {
 
 using Shine::ByteVector;
 using Shine::ByteView;
 using Shine::Protocol::Frame;
+using Shine::Protocol::TW2012::XorCipher;
 using namespace Shine::Protocol::TW2012;
 
 #define CHECK(expr)                                                                            \
@@ -30,6 +34,18 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
     auto encoded = Shine::Protocol::EncodeFrame(Frame{opcode, std::move(payload)});
     CHECK(encoded.ok());
     return std::move(encoded).value();
+}
+
+Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
+    auto decoded = Shine::Protocol::DecodeFrame(encoded);
+    CHECK(decoded.ok());
+    return std::move(decoded).value();
 }
 
 MapLoginAck MakeMapLogin() {
@@ -68,6 +84,67 @@ ByteVector MovementPayload(
     payload.push_back(moveAttr);
     CHECK(payload.size() == 21U);
     return payload;
+}
+
+ByteVector MovementRequestPayload(
+    std::uint32_t fromX,
+    std::uint32_t fromY,
+    std::uint32_t toX,
+    std::uint32_t toY,
+    Shine::Byte moveAttr) {
+    ByteVector payload;
+    AppendU32(payload, fromX);
+    AppendU32(payload, fromY);
+    AppendU32(payload, toX);
+    AppendU32(payload, toY);
+    payload.push_back(moveAttr);
+    CHECK(payload.size() == 17U);
+    return payload;
+}
+
+void TestSendsTw2012MovementRequests() {
+    std::vector<ByteVector> zoneWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    constexpr std::uint16_t zoneSeed = 91U;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    CHECK(game.RequestMoveWalk(
+        0x11223344U,
+        0x55667788U,
+        0x99AABBCCU,
+        0xDDEEFF00U,
+        0x01U));
+    CHECK(game.RequestMoveRun(
+        0x01020304U,
+        0x11121314U,
+        0x21222324U,
+        0x31323334U,
+        0x80U));
+    CHECK(zoneWrites.size() == 2U);
+
+    XorCipher verifier(zoneSeed);
+    const auto walk = DecodeClientFrame(zoneWrites[0], verifier);
+    CHECK(walk.opcode == kMoveWalkRequest.wire);
+    CHECK(walk.payload == MovementRequestPayload(
+        0x11223344U,
+        0x55667788U,
+        0x99AABBCCU,
+        0xDDEEFF00U,
+        0x01U));
+
+    const auto run = DecodeClientFrame(zoneWrites[1], verifier);
+    CHECK(run.opcode == kMoveRunRequest.wire);
+    CHECK(run.payload == MovementRequestPayload(
+        0x01020304U,
+        0x11121314U,
+        0x21222324U,
+        0x31323334U,
+        0x80U));
 }
 
 void TestDecodesTw2012MovementStream() {
@@ -142,6 +219,7 @@ void TestRejectsNonTwMovementWidths() {
 } // namespace
 
 int main() {
+    TestSendsTw2012MovementRequests();
     TestDecodesTw2012MovementStream();
     TestRejectsNonTwMovementWidths();
     std::cout << "GAME_FRAMEWORK_MOVEMENT_TESTS=PASS\n";
