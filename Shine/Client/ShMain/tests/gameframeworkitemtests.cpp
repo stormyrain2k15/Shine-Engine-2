@@ -2,6 +2,7 @@
 
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/TW2012/XorCipher.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -9,12 +10,14 @@
 #include <iostream>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace {
 
 using Shine::ByteVector;
 using Shine::ByteView;
 using Shine::Protocol::Frame;
+using Shine::Protocol::TW2012::XorCipher;
 using namespace Shine::Protocol::TW2012;
 
 #define CHECK(expr)                                                                            \
@@ -29,6 +32,18 @@ ByteVector ServerFrame(std::uint16_t opcode, ByteVector payload = {}) {
     auto encoded = Shine::Protocol::EncodeFrame(Frame{opcode, std::move(payload)});
     CHECK(encoded.ok());
     return std::move(encoded).value();
+}
+
+Frame DecodeClientFrame(ByteVector encoded, XorCipher& cipher) {
+    CHECK(!encoded.empty());
+    const std::size_t prefixBytes = encoded[0] == 0 ? 3U : 1U;
+    CHECK(encoded.size() > prefixBytes);
+    cipher.Apply(Shine::MutableByteView(
+        encoded.data() + static_cast<std::ptrdiff_t>(prefixBytes),
+        encoded.size() - prefixBytes));
+    auto decoded = Shine::Protocol::DecodeFrame(encoded);
+    CHECK(decoded.ok());
+    return std::move(decoded).value();
 }
 
 MapLoginAck MakeMapLogin() {
@@ -49,6 +64,30 @@ void PutU32(ByteVector& bytes, std::size_t offset, std::uint32_t value) {
     bytes[offset + 1U] = static_cast<Shine::Byte>((value >> 8U) & 0xFFU);
     bytes[offset + 2U] = static_cast<Shine::Byte>((value >> 16U) & 0xFFU);
     bytes[offset + 3U] = static_cast<Shine::Byte>((value >> 24U) & 0xFFU);
+}
+
+void TestSendsEncryptedItemPickRequest() {
+    std::vector<ByteVector> zoneWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    constexpr std::uint16_t zoneSeed = 41U;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+    CHECK(!game.RequestItemPick(0U));
+    CHECK(!game.RequestItemPick(0xFFFFU));
+    CHECK(zoneWrites.empty());
+
+    CHECK(game.RequestItemPick(0x2244U));
+    CHECK(zoneWrites.size() == 1U);
+
+    XorCipher verifier(zoneSeed);
+    const auto request = DecodeClientFrame(zoneWrites.front(), verifier);
+    CHECK(request.opcode == kItemPickRequest.wire);
+    CHECK(request.payload == ByteVector({0x44U, 0x22U}));
 }
 
 void TestDecodesItemPickAck() {
@@ -91,6 +130,7 @@ void TestRejectsLegacySizedItemPickAck() {
 } // namespace
 
 int main() {
+    TestSendsEncryptedItemPickRequest();
     TestDecodesItemPickAck();
     TestRejectsLegacySizedItemPickAck();
     std::cout << "GAME_FRAMEWORK_ITEM_TESTS=PASS\n";
