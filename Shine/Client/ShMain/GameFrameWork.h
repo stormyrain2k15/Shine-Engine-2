@@ -7,6 +7,7 @@
 #include "Protocol/TW2012/BriefInfoPackets.h"
 #include "Protocol/TW2012/ZonePackets.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -40,6 +41,24 @@ struct ClientTargetInfo {
 struct ClientAbStateUpdate {
     std::uint16_t handle{};
     Shine::Protocol::TW2012::AbStateInformation info{};
+};
+
+struct ClientSkillObjectHitStart {
+    std::uint16_t skillId{};
+    std::uint16_t targetHandle{};
+    std::uint16_t attackSequence{};
+};
+
+struct ClientSkillFieldHitStart {
+    std::uint16_t skillId{};
+    std::uint32_t x{};
+    std::uint32_t y{};
+    std::uint16_t attackSequence{};
+};
+
+struct ClientSkillCooldown {
+    std::uint16_t skillId{};
+    std::uint32_t cooldownValue{};
 };
 
 class GameFrameWork {
@@ -90,6 +109,18 @@ public:
     [[nodiscard]] const std::vector<ClientAbStateUpdate>& abStateUpdates() const noexcept {
         return abStateUpdates_;
     }
+    [[nodiscard]] std::size_t skillCastSuccessCount() const noexcept {
+        return skillCastSuccessCount_;
+    }
+    [[nodiscard]] const std::vector<ClientSkillObjectHitStart>& skillObjectHitStarts() const noexcept {
+        return skillObjectHitStarts_;
+    }
+    [[nodiscard]] const std::vector<ClientSkillFieldHitStart>& skillFieldHitStarts() const noexcept {
+        return skillFieldHitStarts_;
+    }
+    [[nodiscard]] const std::vector<ClientSkillCooldown>& skillCooldowns() const noexcept {
+        return skillCooldowns_;
+    }
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& worldMgrFrames() const noexcept {
         return worldMgrFrames_;
     }
@@ -111,6 +142,10 @@ private:
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
     std::optional<ClientTargetInfo> targetInfo_;
     std::vector<ClientAbStateUpdate> abStateUpdates_;
+    std::size_t skillCastSuccessCount_{};
+    std::vector<ClientSkillObjectHitStart> skillObjectHitStarts_;
+    std::vector<ClientSkillFieldHitStart> skillFieldHitStarts_;
+    std::vector<ClientSkillCooldown> skillCooldowns_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
 };

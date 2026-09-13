@@ -169,6 +169,57 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
                 ReadAbStateInformation(payload, 3U + index * 12U),
             });
         }
+        return;
+    }
+
+    if (frame.opcode == kBattleSkillCastSuccessAck.wire) {
+        if (!frame.payload.empty()) {
+            Fail("TW2012 0x2435 skill-cast-success ACK payload must be empty");
+            return;
+        }
+        ++skillCastSuccessCount_;
+        return;
+    }
+
+    if (frame.opcode == kBattleSkillObjectHitStart.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 6U) {
+            Fail("TW2012 0x244E object hit-start payload must be exactly 6 bytes");
+            return;
+        }
+        skillObjectHitStarts_.push_back(ClientSkillObjectHitStart{
+            ReadU16(payload, 0U),
+            ReadU16(payload, 2U),
+            ReadU16(payload, 4U),
+        });
+        return;
+    }
+
+    if (frame.opcode == kBattleSkillFieldHitStart.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 12U) {
+            Fail("TW2012 0x2450 field hit-start payload must be exactly 12 bytes");
+            return;
+        }
+        skillFieldHitStarts_.push_back(ClientSkillFieldHitStart{
+            ReadU16(payload, 0U),
+            ReadU32(payload, 2U),
+            ReadU32(payload, 6U),
+            ReadU16(payload, 10U),
+        });
+        return;
+    }
+
+    if (frame.opcode == kSkillCooldown.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 6U) {
+            Fail("TW2012 0x4821 skill-cooldown payload must be exactly 6 bytes");
+            return;
+        }
+        skillCooldowns_.push_back(ClientSkillCooldown{
+            ReadU16(payload, 0U),
+            ReadU32(payload, 2U),
+        });
     }
 }
 
