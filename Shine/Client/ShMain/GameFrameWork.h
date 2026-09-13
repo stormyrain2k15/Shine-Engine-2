@@ -129,6 +129,22 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestItemBuy(std::uint16_t itemId, std::uint32_t quantity) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload{
+            static_cast<Shine::Byte>(itemId & 0xFFU),
+            static_cast<Shine::Byte>((itemId >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>(quantity & 0xFFU),
+            static_cast<Shine::Byte>((quantity >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>((quantity >> 16U) & 0xFFU),
+            static_cast<Shine::Byte>((quantity >> 24U) & 0xFFU),
+        };
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kItemBuyRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
     [[nodiscard]] bool RequestItemPick(std::uint16_t groundHandle) {
         if (state_ == GameFrameWorkState::Failed || !m_spZoneNet ||
             groundHandle == 0U || groundHandle == 0xFFFFU) {
@@ -139,6 +155,42 @@ public:
             static_cast<Shine::Byte>((groundHandle >> 8U) & 0xFFU),
         };
         if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kItemPickRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
+    [[nodiscard]] bool RequestItemRelocate(std::uint16_t sourceCell, std::uint16_t destinationCell) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload{
+            static_cast<Shine::Byte>(sourceCell & 0xFFU),
+            static_cast<Shine::Byte>((sourceCell >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>(destinationCell & 0xFFU),
+            static_cast<Shine::Byte>((destinationCell >> 8U) & 0xFFU),
+        };
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kItemRelocateRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
+    [[nodiscard]] bool RequestItemEquip(std::uint8_t slot) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        if (!m_spZoneNet->SendFrame(
+                Shine::Protocol::TW2012::kItemEquipRequest.wire,
+                Shine::ByteVector{slot})) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
+    [[nodiscard]] bool RequestItemUse(std::uint16_t cell) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload{
+            static_cast<Shine::Byte>(cell & 0xFFU),
+            static_cast<Shine::Byte>((cell >> 8U) & 0xFFU),
+        };
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kItemUseRequest.wire, payload)) {
             Fail(m_spZoneNet->error());
             return false;
         }
