@@ -35,10 +35,6 @@ struct LiveZoneReady {
     Shine::Protocol::TW2012::MapLoginAck mapLogin;
 };
 
-Shine::Result<LiveZoneReady> RunZone(
-    const ZoneTransfer& transfer,
-    Shine::ByteVector checksum);
-
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
     const Shine::Protocol::TW2012::TwLoginIdentity& identity) {
@@ -203,6 +199,55 @@ Shine::Result<ZoneTransfer> RunCharacterSelect(LiveWorldSession& session) {
         if (received.value() == 0) {
             return Shine::Result<ZoneTransfer>::Failure(
                 "TW2012 WorldManager disconnected before Zone transfer");
+        }
+
+        framework.ProcessNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
+
+Shine::Result<LiveZoneReady> RunZone(
+    const ZoneTransfer& transfer,
+    Shine::ByteVector checksum) {
+    auto connected = Shine::Net::ConnectTcp(transfer.host, transfer.port);
+    if (!connected.ok()) {
+        return Shine::Result<LiveZoneReady>::Failure(
+            "TW2012 Zone connect failed: " + connected.error());
+    }
+
+    auto connection = std::move(connected).value();
+    ZoneLoginNetFrameWork framework(
+        transfer,
+        std::move(checksum),
+        [&connection](Shine::ByteView bytes) {
+            connection->Send(bytes);
+        });
+    framework.OnConnected();
+
+    std::array<Shine::Byte, 4096> buffer{};
+    for (;;) {
+        if (framework.state() == ZoneLoginState::Failed) {
+            return Shine::Result<LiveZoneReady>::Failure(framework.error());
+        }
+
+        if (framework.state() == ZoneLoginState::MapLoginCompleteSent) {
+            if (!framework.mapLogin().has_value()) {
+                return Shine::Result<LiveZoneReady>::Failure(
+                    "TW2012 Zone reached MAP_LOGINCOMPLETE without MAP_LOGIN_ACK data");
+            }
+            return Shine::Result<LiveZoneReady>::Success(
+                LiveZoneReady{*framework.mapLogin()});
+        }
+
+        auto received = connection->Receive(
+            Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<LiveZoneReady>::Failure(
+                "TW2012 Zone receive failed: " + received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<LiveZoneReady>::Failure(
+                "TW2012 Zone disconnected before MAP_LOGINCOMPLETE");
         }
 
         framework.ProcessNetMsg(
