@@ -65,6 +65,7 @@ if(WIN32)
     )
     target_link_libraries(Tw2012ClientLiveProbe PRIVATE FiestaClientCore ws2_32)
     target_include_directories(Tw2012ClientLiveProbe PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../src"
     )
     target_compile_options(Tw2012ClientLiveProbe PRIVATE /W4)
