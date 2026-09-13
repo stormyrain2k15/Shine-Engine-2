@@ -48,6 +48,15 @@ void GameFrameWork::ProcessZoneNetMsg(Shine::ByteView bytes) {
     }
 }
 
+const Shine::Protocol::Frame* GameFrameWork::firstWorldPopulationFrame() const noexcept {
+    for (const auto& frame : zoneFrames_) {
+        if (frame.opcode == kBriefInfoMob.wire) {
+            return &frame;
+        }
+    }
+    return nullptr;
+}
+
 void GameFrameWork::ProcessWorldMgrNetMsg(Shine::ByteView bytes) {
     if (state_ == GameFrameWorkState::Failed) return;
     if (!m_spWorldMgrNet) {

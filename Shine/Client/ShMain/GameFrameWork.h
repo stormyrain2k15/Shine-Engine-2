@@ -61,6 +61,7 @@ public:
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& zoneFrames() const noexcept {
         return zoneFrames_;
     }
+    [[nodiscard]] const Shine::Protocol::Frame* firstWorldPopulationFrame() const noexcept;
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& worldMgrFrames() const noexcept {
         return worldMgrFrames_;
     }
