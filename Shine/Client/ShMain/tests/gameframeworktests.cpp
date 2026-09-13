@@ -128,6 +128,28 @@ void TestPostLoginServerFramesDispatchWithoutRendering() {
     CHECK(game.worldMgrFrames()[0].payload == ByteVector({5, 6}));
 }
 
+void TestFindsFirstWorldPopulationFrameAfterOtherZoneTraffic() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    CHECK(game.firstWorldPopulationFrame() == nullptr);
+
+    game.ProcessZoneNetMsg(ServerFrame(
+        kBriefInfoAbStateChange.wire,
+        ByteVector{0xAA}));
+    CHECK(game.firstWorldPopulationFrame() == nullptr);
+
+    game.ProcessZoneNetMsg(ServerFrame(
+        kBriefInfoMob.wire,
+        ByteVector{1, 0x10, 0x20}));
+
+    const auto* population = game.firstWorldPopulationFrame();
+    CHECK(population != nullptr);
+    CHECK(population->opcode == kBriefInfoMob.wire);
+    CHECK(population->payload == ByteVector({1, 0x10, 0x20}));
+}
+
 void TestAdoptsDeferredWorldManagerBootstrap() {
     auto zoneNet = std::make_shared<Net>([](ByteView) {});
     auto worldNet = std::make_shared<Net>([](ByteView) {});
@@ -213,6 +235,7 @@ int main() {
     TestOwnsBothLiveNetworksAndMapState();
     TestZoneAndWorldCipherStreamsRemainIndependent();
     TestPostLoginServerFramesDispatchWithoutRendering();
+    TestFindsFirstWorldPopulationFrameAfterOtherZoneTraffic();
     TestAdoptsDeferredWorldManagerBootstrap();
     TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream();
     TestMissingNetworkFails();
