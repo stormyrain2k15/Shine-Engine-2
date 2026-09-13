@@ -128,6 +128,7 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestItemPick(std::uint16_t groundHandle);
 
     [[nodiscard]] GameFrameWorkState state() const noexcept { return state_; }
     [[nodiscard]] const std::shared_ptr<Net>& ZoneNetShared() const noexcept { return m_spZoneNet; }
