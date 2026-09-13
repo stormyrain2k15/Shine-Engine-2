@@ -72,6 +72,8 @@ inline constexpr OpcodeDef kBriefInfoAbStateChangeList = Define(0x0719); // wire
 // Retail TW2012 Zone interaction traffic recovered from the original client/Zone.
 inline constexpr OpcodeDef kNpcClick                = Define(0x080A); // wire 0x200A
 inline constexpr OpcodeDef kNpcEndOfTrade           = Define(0x080B); // wire 0x200B
+inline constexpr OpcodeDef kStopRequest             = Define(0x0812); // wire 0x2012, client -> server
+inline constexpr OpcodeDef kSomeoneStop             = Define(0x0813); // wire 0x2013, server -> client
 inline constexpr OpcodeDef kMoveWalkRequest         = Define(0x0817); // wire 0x2017, client -> server
 inline constexpr OpcodeDef kSomeoneMoveWalk         = Define(0x0818); // wire 0x2018, server -> client
 inline constexpr OpcodeDef kMoveRunRequest          = Define(0x0819); // wire 0x2019, client -> server
