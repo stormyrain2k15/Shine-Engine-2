@@ -3,6 +3,8 @@
 #include "launchoptions.h"
 #include "loginworldnetframework.h"
 #include "twloginidentity.h"
+#include "zoneloginnetframework.h"
+#include "live/tw2012shnchecksum.h"
 
 #include "Net/TcpClient.h"
 #include "Net/TcpConnection.h"
@@ -11,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <exception>
 #include <iomanip>
 #include <iostream>
@@ -27,6 +30,14 @@ struct LiveWorldSession {
     std::vector<ClientAvatarInfo> avatars;
     std::vector<Shine::Protocol::Frame> deferredWorldFrames;
 };
+
+struct LiveZoneReady {
+    Shine::Protocol::TW2012::MapLoginAck mapLogin;
+};
+
+Shine::Result<LiveZoneReady> RunZone(
+    const ZoneTransfer& transfer,
+    Shine::ByteVector checksum);
 
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
@@ -218,6 +229,18 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    const char* dataRoot = std::getenv("TW2012_DATA_ROOT");
+    if (!dataRoot || !*dataRoot) {
+        std::cerr << "TW2012_DATA_ROOT must point to the directory containing the TW2012 protected SHN files\n";
+        return 2;
+    }
+
+    const auto checksum = BuildTw2012ShnChecksumBlock(dataRoot);
+    if (!checksum.ok()) {
+        std::cerr << checksum.error() << '\n';
+        return 2;
+    }
+
     try {
         Shine::Net::WinSockRuntime winsock;
         const auto transfer = RunLogin(options.value(), identity.value());
@@ -238,18 +261,16 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        const auto& ready = worldSession.value();
-        std::cout << "TW2012_CLIENT_LIVE=ZONE_TRANSFER_READY\n";
-        std::cout << "session_handle=" << ready.sessionHandle << '\n';
-        std::cout << "game_time="
-                  << std::setfill('0') << std::setw(2)
-                  << static_cast<unsigned>(ready.gameTime.hour) << ':'
-                  << std::setw(2) << static_cast<unsigned>(ready.gameTime.minute) << ':'
-                  << std::setw(2) << static_cast<unsigned>(ready.gameTime.second)
-                  << std::setfill(' ') << '\n';
-        std::cout << "avatars=" << ready.avatars.size() << '\n';
-        std::cout << "selected_slot="
-                  << static_cast<unsigned>(zoneTransfer.value().slot) << '\n';
+        const auto zoneReady = RunZone(zoneTransfer.value(), checksum.value());
+        if (!zoneReady.ok()) {
+            std::cerr << zoneReady.error() << '\n';
+            return 1;
+        }
+
+        std::cout << "TW2012_CLIENT_LIVE=ZONE_LOGIN_COMPLETE\n";
+        std::cout << "character_handle=" << zoneReady.value().mapLogin.characterHandle << '\n';
+        std::cout << "zone_x=" << zoneReady.value().mapLogin.x << '\n';
+        std::cout << "zone_y=" << zoneReady.value().mapLogin.y << '\n';
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';
         return 1;
