@@ -125,6 +125,20 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kSomeoneChangeMode.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 3U) {
+            Fail("TW2012 0x2009 change-mode payload must be exactly 3 bytes");
+            return;
+        }
+
+        modeUpdates_.push_back(ClientModeUpdate{
+            ReadU16(payload, 0U),
+            payload[2U],
+        });
+        return;
+    }
+
     if (frame.opcode == kSomeoneStop.wire) {
         const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
         if (payload.size() != 10U) {
