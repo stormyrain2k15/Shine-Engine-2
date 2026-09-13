@@ -153,15 +153,15 @@ void TestPostLoginServerFramesDispatchWithoutRendering() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
     GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
 
-    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoAbStateChange.wire, ByteVector{1, 2, 3, 4}));
+    game.ProcessZoneNetMsg(ServerFrame(kNpcMenuOpen.wire, ByteVector{0x34, 0x12}));
     game.ProcessWorldMgrNetMsg(ServerFrame(
         kCharacterOptionShortcutSizeAck.wire,
         ByteVector{5, 6}));
 
     CHECK(game.state() == GameFrameWorkState::Active);
     CHECK(game.zoneFrames().size() == 1);
-    CHECK(game.zoneFrames()[0].opcode == kBriefInfoAbStateChange.wire);
-    CHECK(game.zoneFrames()[0].payload == ByteVector({1, 2, 3, 4}));
+    CHECK(game.zoneFrames()[0].opcode == kNpcMenuOpen.wire);
+    CHECK(game.zoneFrames()[0].payload == ByteVector({0x34, 0x12}));
     CHECK(game.worldMgrFrames().size() == 1);
     CHECK(game.worldMgrFrames()[0].opcode == kCharacterOptionShortcutSizeAck.wire);
     CHECK(game.worldMgrFrames()[0].payload == ByteVector({5, 6}));
@@ -175,8 +175,8 @@ void TestFindsFirstWorldPopulationFrameAfterOtherZoneTraffic() {
     CHECK(game.firstWorldPopulationFrame() == nullptr);
 
     game.ProcessZoneNetMsg(ServerFrame(
-        kBriefInfoAbStateChange.wire,
-        ByteVector{0xAA}));
+        kNpcMenuOpen.wire,
+        ByteVector{0x34, 0x12}));
     CHECK(game.firstWorldPopulationFrame() == nullptr);
 
     const auto populationPayload = MakeWorldPopulationPayload();
