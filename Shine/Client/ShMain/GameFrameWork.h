@@ -129,6 +129,47 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestSkillObjectCast(std::uint16_t skillId, std::uint16_t targetHandle) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload{
+            static_cast<Shine::Byte>(skillId & 0xFFU),
+            static_cast<Shine::Byte>((skillId >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>(targetHandle & 0xFFU),
+            static_cast<Shine::Byte>((targetHandle >> 8U) & 0xFFU),
+        };
+        if (!m_spZoneNet->SendFrame(
+                Shine::Protocol::TW2012::kBattleSkillObjectCastRequest.wire,
+                payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
+    [[nodiscard]] bool RequestSkillFieldCast(
+        std::uint16_t skillId,
+        std::uint32_t x,
+        std::uint32_t y) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload{
+            static_cast<Shine::Byte>(skillId & 0xFFU),
+            static_cast<Shine::Byte>((skillId >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>(x & 0xFFU),
+            static_cast<Shine::Byte>((x >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>((x >> 16U) & 0xFFU),
+            static_cast<Shine::Byte>((x >> 24U) & 0xFFU),
+            static_cast<Shine::Byte>(y & 0xFFU),
+            static_cast<Shine::Byte>((y >> 8U) & 0xFFU),
+            static_cast<Shine::Byte>((y >> 16U) & 0xFFU),
+            static_cast<Shine::Byte>((y >> 24U) & 0xFFU),
+        };
+        if (!m_spZoneNet->SendFrame(
+                Shine::Protocol::TW2012::kBattleSkillFieldCastRequest.wire,
+                payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
     [[nodiscard]] bool RequestItemBuy(std::uint16_t itemId, std::uint32_t quantity) {
         if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
         Shine::ByteVector payload{
