@@ -125,6 +125,21 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kSomeoneStop.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 10U) {
+            Fail("TW2012 0x2013 stop payload must be exactly 10 bytes");
+            return;
+        }
+
+        stopUpdates_.push_back(ClientStopUpdate{
+            ReadU16(payload, 0U),
+            ReadU32(payload, 2U),
+            ReadU32(payload, 6U),
+        });
+        return;
+    }
+
     if (frame.opcode == kSomeoneMoveWalk.wire || frame.opcode == kSomeoneMoveRun.wire) {
         const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
         if (payload.size() != 21U) {
