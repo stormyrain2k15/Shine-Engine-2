@@ -41,6 +41,11 @@ struct ClientTargetInfo {
     std::uint16_t unknown20{};
 };
 
+struct ClientModeUpdate {
+    std::uint16_t handle{};
+    Shine::Byte mode{};
+};
+
 struct ClientStopUpdate {
     std::uint16_t handle{};
     std::uint32_t x{};
@@ -151,6 +156,16 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestChangeMode(Shine::Byte mode) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        if (!m_spZoneNet->SendFrame(
+                Shine::Protocol::TW2012::kChangeModeRequest.wire,
+                Shine::ByteVector{mode})) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
     [[nodiscard]] bool RequestStop(std::uint32_t x, std::uint32_t y) {
         if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
         Shine::ByteVector payload;
@@ -355,6 +370,9 @@ public:
     [[nodiscard]] const std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob>& visibleMobs() const noexcept {
         return visibleMobs_;
     }
+    [[nodiscard]] const std::vector<ClientModeUpdate>& modeUpdates() const noexcept {
+        return modeUpdates_;
+    }
     [[nodiscard]] const std::vector<ClientStopUpdate>& stopUpdates() const noexcept {
         return stopUpdates_;
     }
@@ -419,6 +437,7 @@ private:
         PostHandoffWorldOptionsState::NotStarted};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
+    std::vector<ClientModeUpdate> modeUpdates_;
     std::vector<ClientStopUpdate> stopUpdates_;
     std::vector<ClientMovementUpdate> movementUpdates_;
     std::optional<ClientTargetInfo> targetInfo_;
