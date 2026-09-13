@@ -1,6 +1,7 @@
 #include "GameFrameWork.h"
 
 #include "Protocol/FrameCodec.h"
+#include "Protocol/TW2012/BriefInfoPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/XorCipher.h"
 
@@ -54,6 +55,44 @@ Shine::Protocol::TW2012::MapLoginAck MakeMapLogin() {
         ack.parameterData[i] = static_cast<unsigned char>((i * 3U) & 0xFFU);
     }
     return ack;
+}
+
+void PutU16(ByteVector& bytes, std::size_t offset, std::uint16_t value) {
+    bytes[offset] = static_cast<Shine::Byte>(value & 0xFFU);
+    bytes[offset + 1U] = static_cast<Shine::Byte>((value >> 8U) & 0xFFU);
+}
+
+void PutU32(ByteVector& bytes, std::size_t offset, std::uint32_t value) {
+    bytes[offset] = static_cast<Shine::Byte>(value & 0xFFU);
+    bytes[offset + 1U] = static_cast<Shine::Byte>((value >> 8U) & 0xFFU);
+    bytes[offset + 2U] = static_cast<Shine::Byte>((value >> 16U) & 0xFFU);
+    bytes[offset + 3U] = static_cast<Shine::Byte>((value >> 24U) & 0xFFU);
+}
+
+ByteVector MakeWorldPopulationPayload() {
+    ByteVector payload(1U + 2U * kBriefInfoRegenMobSize, 0U);
+    payload[0] = 2U;
+
+    const std::size_t first = 1U;
+    PutU16(payload, first, 0x1234U);
+    payload[first + 2U] = 2U;
+    PutU16(payload, first + 3U, 0x4567U);
+    PutU32(payload, first + 5U, 0x11223344U);
+    PutU32(payload, first + 9U, 0x55667788U);
+    payload[first + 13U] = 9U;
+    payload[first + 14U] = 3U;
+    payload[first + 15U] = 0xA1U;
+    payload[first + 91U] = 0xB2U;
+
+    const std::size_t second = 1U + kBriefInfoRegenMobSize;
+    PutU16(payload, second, 0x00AAU);
+    payload[second + 2U] = 4U;
+    PutU16(payload, second + 3U, 0x00BBU);
+    PutU32(payload, second + 5U, 321U);
+    PutU32(payload, second + 9U, 654U);
+    payload[second + 13U] = 12U;
+    payload[second + 14U] = 5U;
+    return payload;
 }
 
 void TestOwnsBothLiveNetworksAndMapState() {
@@ -114,14 +153,14 @@ void TestPostLoginServerFramesDispatchWithoutRendering() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
     GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
 
-    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoMob.wire, ByteVector{1, 2, 3, 4}));
+    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoAbStateChange.wire, ByteVector{1, 2, 3, 4}));
     game.ProcessWorldMgrNetMsg(ServerFrame(
         kCharacterOptionShortcutSizeAck.wire,
         ByteVector{5, 6}));
 
     CHECK(game.state() == GameFrameWorkState::Active);
     CHECK(game.zoneFrames().size() == 1);
-    CHECK(game.zoneFrames()[0].opcode == kBriefInfoMob.wire);
+    CHECK(game.zoneFrames()[0].opcode == kBriefInfoAbStateChange.wire);
     CHECK(game.zoneFrames()[0].payload == ByteVector({1, 2, 3, 4}));
     CHECK(game.worldMgrFrames().size() == 1);
     CHECK(game.worldMgrFrames()[0].opcode == kCharacterOptionShortcutSizeAck.wire);
@@ -140,14 +179,55 @@ void TestFindsFirstWorldPopulationFrameAfterOtherZoneTraffic() {
         ByteVector{0xAA}));
     CHECK(game.firstWorldPopulationFrame() == nullptr);
 
-    game.ProcessZoneNetMsg(ServerFrame(
-        kBriefInfoMob.wire,
-        ByteVector{1, 0x10, 0x20}));
+    const auto populationPayload = MakeWorldPopulationPayload();
+    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoMob.wire, populationPayload));
 
     const auto* population = game.firstWorldPopulationFrame();
     CHECK(population != nullptr);
     CHECK(population->opcode == kBriefInfoMob.wire);
-    CHECK(population->payload == ByteVector({1, 0x10, 0x20}));
+    CHECK(population->payload == populationPayload);
+}
+
+void TestDecodesWorldPopulationIntoVisibleMobs() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoMob.wire, MakeWorldPopulationPayload()));
+
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.visibleMobs().size() == 2U);
+
+    const auto& first = game.visibleMobs()[0];
+    CHECK(first.handle == 0x1234U);
+    CHECK(first.mode == 2U);
+    CHECK(first.mobId == 0x4567U);
+    CHECK(first.x == 0x11223344U);
+    CHECK(first.y == 0x55667788U);
+    CHECK(first.direction == 9U);
+    CHECK(first.flagState == 3U);
+    CHECK(first.flag[0] == 0xA1U);
+    CHECK(first.animation[0] == 0xB2U);
+
+    const auto& second = game.visibleMobs()[1];
+    CHECK(second.handle == 0x00AAU);
+    CHECK(second.mode == 4U);
+    CHECK(second.mobId == 0x00BBU);
+    CHECK(second.x == 321U);
+    CHECK(second.y == 654U);
+    CHECK(second.direction == 12U);
+    CHECK(second.flagState == 5U);
+}
+
+void TestRejectsMalformedWorldPopulationBatch() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    game.ProcessZoneNetMsg(ServerFrame(kBriefInfoMob.wire, ByteVector{2U}));
+
+    CHECK(game.state() == GameFrameWorkState::Failed);
+    CHECK(!game.error().empty());
 }
 
 void TestAdoptsDeferredWorldManagerBootstrap() {
@@ -236,6 +316,8 @@ int main() {
     TestZoneAndWorldCipherStreamsRemainIndependent();
     TestPostLoginServerFramesDispatchWithoutRendering();
     TestFindsFirstWorldPopulationFrameAfterOtherZoneTraffic();
+    TestDecodesWorldPopulationIntoVisibleMobs();
+    TestRejectsMalformedWorldPopulationBatch();
     TestAdoptsDeferredWorldManagerBootstrap();
     TestPostHandoffWorldOptionsAreAckDrivenOnExistingCipherStream();
     TestMissingNetworkFails();
