@@ -90,6 +90,42 @@ void TestSendsEncryptedItemPickRequest() {
     CHECK(request.payload == ByteVector({0x44U, 0x22U}));
 }
 
+void TestSendsCapturedInventoryRequests() {
+    std::vector<ByteVector> zoneWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    constexpr std::uint16_t zoneSeed = 73U;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    CHECK(game.RequestItemBuy(0x1234U, 0x11223344U));
+    CHECK(game.RequestItemRelocate(0x0102U, 0xA0B0U));
+    CHECK(game.RequestItemEquip(0x7AU));
+    CHECK(game.RequestItemUse(0x3344U));
+    CHECK(zoneWrites.size() == 4U);
+
+    XorCipher verifier(zoneSeed);
+
+    const auto buy = DecodeClientFrame(zoneWrites[0], verifier);
+    CHECK(buy.opcode == kItemBuyRequest.wire);
+    CHECK(buy.payload == ByteVector({0x34U, 0x12U, 0x44U, 0x33U, 0x22U, 0x11U}));
+
+    const auto relocate = DecodeClientFrame(zoneWrites[1], verifier);
+    CHECK(relocate.opcode == kItemRelocateRequest.wire);
+    CHECK(relocate.payload == ByteVector({0x02U, 0x01U, 0xB0U, 0xA0U}));
+
+    const auto equip = DecodeClientFrame(zoneWrites[2], verifier);
+    CHECK(equip.opcode == kItemEquipRequest.wire);
+    CHECK(equip.payload == ByteVector({0x7AU}));
+
+    const auto use = DecodeClientFrame(zoneWrites[3], verifier);
+    CHECK(use.opcode == kItemUseRequest.wire);
+    CHECK(use.payload == ByteVector({0x44U, 0x33U}));
+}
+
 void TestDecodesItemPickAck() {
     auto zoneNet = std::make_shared<Net>([](ByteView) {});
     auto worldNet = std::make_shared<Net>([](ByteView) {});
@@ -131,6 +167,7 @@ void TestRejectsLegacySizedItemPickAck() {
 
 int main() {
     TestSendsEncryptedItemPickRequest();
+    TestSendsCapturedInventoryRequests();
     TestDecodesItemPickAck();
     TestRejectsLegacySizedItemPickAck();
     std::cout << "GAME_FRAMEWORK_ITEM_TESTS=PASS\n";
