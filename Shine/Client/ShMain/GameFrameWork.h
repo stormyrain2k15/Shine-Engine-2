@@ -156,6 +156,14 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestNpcEndOfTrade() {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kNpcEndOfTrade.wire, {})) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
     [[nodiscard]] bool RequestChangeMode(Shine::Byte mode) {
         if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
         if (!m_spZoneNet->SendFrame(
