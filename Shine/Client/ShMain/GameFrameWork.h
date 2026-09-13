@@ -37,6 +37,11 @@ struct ClientTargetInfo {
     std::uint16_t unknown20{};
 };
 
+struct ClientAbStateUpdate {
+    std::uint16_t handle{};
+    Shine::Protocol::TW2012::AbStateInformation info{};
+};
+
 class GameFrameWork {
 public:
     GameFrameWork(
@@ -82,6 +87,9 @@ public:
     [[nodiscard]] const std::optional<ClientTargetInfo>& targetInfo() const noexcept {
         return targetInfo_;
     }
+    [[nodiscard]] const std::vector<ClientAbStateUpdate>& abStateUpdates() const noexcept {
+        return abStateUpdates_;
+    }
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& worldMgrFrames() const noexcept {
         return worldMgrFrames_;
     }
@@ -102,6 +110,7 @@ private:
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
     std::optional<ClientTargetInfo> targetInfo_;
+    std::vector<ClientAbStateUpdate> abStateUpdates_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
 };

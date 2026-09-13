@@ -21,6 +21,14 @@ std::uint32_t ReadU32(Shine::ByteView bytes, std::size_t offset) {
         (static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U);
 }
 
+AbStateInformation ReadAbStateInformation(Shine::ByteView bytes, std::size_t offset) {
+    return AbStateInformation{
+        ReadU32(bytes, offset),
+        ReadU32(bytes, offset + 4U),
+        ReadU32(bytes, offset + 8U),
+    };
+}
+
 } // namespace
 
 GameFrameWork::GameFrameWork(
@@ -126,6 +134,41 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         target.unknown19 = payload[19U];
         target.unknown20 = ReadU16(payload, 20U);
         targetInfo_ = target;
+        return;
+    }
+
+    if (frame.opcode == kBriefInfoAbStateChange.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 14U) {
+            Fail("TW2012 0x1C18 ABSTATE change payload must be exactly 14 bytes");
+            return;
+        }
+        abStateUpdates_.push_back(ClientAbStateUpdate{
+            ReadU16(payload, 0U),
+            ReadAbStateInformation(payload, 2U),
+        });
+        return;
+    }
+
+    if (frame.opcode == kBriefInfoAbStateChangeList.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() < 3U) {
+            Fail("TW2012 0x1C19 ABSTATE list payload must include handle and count");
+            return;
+        }
+        const auto handle = ReadU16(payload, 0U);
+        const std::size_t count = payload[2U];
+        const std::size_t expectedSize = 3U + count * 12U;
+        if (payload.size() != expectedSize) {
+            Fail("TW2012 0x1C19 ABSTATE list payload size does not match count");
+            return;
+        }
+        for (std::size_t index = 0; index < count; ++index) {
+            abStateUpdates_.push_back(ClientAbStateUpdate{
+                handle,
+                ReadAbStateInformation(payload, 3U + index * 12U),
+            });
+        }
     }
 }
 
