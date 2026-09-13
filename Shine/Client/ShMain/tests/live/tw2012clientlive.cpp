@@ -1,4 +1,5 @@
 #include "accountframework.h"
+#include "charselectframework.h"
 #include "launchoptions.h"
 #include "loginworldnetframework.h"
 #include "twloginidentity.h"
@@ -13,6 +14,7 @@
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +24,16 @@ struct LiveCharacterSelect {
     ClientGameTime gameTime{};
     std::vector<ClientAvatarInfo> avatars;
 };
+
+struct LiveWorldSession {
+    std::unique_ptr<Shine::Net::TcpConnection> connection;
+    std::shared_ptr<Net> worldMgrNet;
+    std::uint16_t sessionHandle{};
+    ClientGameTime gameTime{};
+    std::vector<ClientAvatarInfo> avatars;
+};
+
+Shine::Result<ZoneTransfer> RunCharacterSelect(LiveWorldSession& session);
 
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
@@ -170,6 +182,17 @@ int main(int argc, char** argv) {
         }
 
         const auto& ready = characterSelect.value();
+        LiveWorldSession session;
+        session.sessionHandle = ready.sessionHandle;
+        session.gameTime = ready.gameTime;
+        session.avatars = ready.avatars;
+
+        const auto zoneTransfer = RunCharacterSelect(session);
+        if (!zoneTransfer.ok()) {
+            std::cerr << zoneTransfer.error() << '\n';
+            return 1;
+        }
+
         std::cout << "TW2012_CLIENT_LIVE=CHARACTER_SELECT\n";
         std::cout << "session_handle=" << ready.sessionHandle << '\n';
         std::cout << "game_time="
