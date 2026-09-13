@@ -47,7 +47,15 @@ struct LiveZoneBootstrap {
     std::size_t payloadSize{};
 };
 
+struct LiveTargetRoundTrip {
+    std::uint16_t requestedHandle{};
+    ClientTargetInfo target{};
+};
+
 Shine::Result<LiveZoneBootstrap> RunZoneWorldBootstrap(
+    LiveGameReady& gameReady,
+    LiveZoneReady& zoneReady);
+Shine::Result<LiveTargetRoundTrip> RunZoneTargetRoundTrip(
     LiveGameReady& gameReady,
     LiveZoneReady& zoneReady);
 
@@ -369,6 +377,69 @@ Shine::Result<LiveZoneBootstrap> RunZoneWorldBootstrap(
     }
 }
 
+Shine::Result<LiveTargetRoundTrip> RunZoneTargetRoundTrip(
+    LiveGameReady& gameReady,
+    LiveZoneReady& zoneReady) {
+    if (!gameReady.framework) {
+        return Shine::Result<LiveTargetRoundTrip>::Failure(
+            "TW2012 Zone target round-trip has no GameFrameWork");
+    }
+    if (!zoneReady.connection || !zoneReady.zoneNet) {
+        return Shine::Result<LiveTargetRoundTrip>::Failure(
+            "TW2012 Zone target round-trip has no retained Zone session");
+    }
+
+    std::uint16_t requestedHandle = 0U;
+    for (const auto& mob : gameReady.framework->visibleMobs()) {
+        if (mob.handle != 0U && mob.handle != 0xFFFFU) {
+            requestedHandle = mob.handle;
+            break;
+        }
+    }
+    if (requestedHandle == 0U) {
+        return Shine::Result<LiveTargetRoundTrip>::Failure(
+            "TW2012 world population contains no targetable visible handle");
+    }
+
+    if (!gameReady.framework->RequestTarget(requestedHandle)) {
+        return Shine::Result<LiveTargetRoundTrip>::Failure(
+            gameReady.framework->error().empty()
+                ? "TW2012 GameFrameWork rejected visible target request"
+                : gameReady.framework->error());
+    }
+
+    std::array<Shine::Byte, 4096> buffer{};
+    for (;;) {
+        if (gameReady.framework->state() == GameFrameWorkState::Failed) {
+            return Shine::Result<LiveTargetRoundTrip>::Failure(gameReady.framework->error());
+        }
+
+        if (gameReady.framework->targetInfo().has_value()) {
+            const auto target = *gameReady.framework->targetInfo();
+            if (target.handle != requestedHandle) {
+                return Shine::Result<LiveTargetRoundTrip>::Failure(
+                    "TW2012 0x2402 target-info handle does not match requested visible handle");
+            }
+            return Shine::Result<LiveTargetRoundTrip>::Success(
+                LiveTargetRoundTrip{requestedHandle, target});
+        }
+
+        auto received = zoneReady.connection->Receive(
+            Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<LiveTargetRoundTrip>::Failure(
+                "TW2012 Zone receive failed during target round-trip: " + received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<LiveTargetRoundTrip>::Failure(
+                "TW2012 Zone disconnected before 0x2402 target-info reply");
+        }
+
+        gameReady.framework->ProcessZoneNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> args;
     args.reserve(static_cast<std::size_t>(argc));
@@ -438,6 +509,12 @@ int main(int argc, char** argv) {
             return 1;
         }
 
+        const auto targetRoundTrip = RunZoneTargetRoundTrip(gameReady.value(), zoneReady.value());
+        if (!targetRoundTrip.ok()) {
+            std::cerr << targetRoundTrip.error() << '\n';
+            return 1;
+        }
+
         std::cout << "TW2012_CLIENT_LIVE=WORLD_STREAM_STARTED\n";
         std::cout << "character_handle=" << zoneReady.value().mapLogin.characterHandle << '\n';
         std::cout << "zone_x=" << zoneReady.value().mapLogin.x << '\n';
@@ -446,6 +523,13 @@ int main(int argc, char** argv) {
         std::cout << "zone_bootstrap_opcode=0x" << std::hex << zoneBootstrap.value().opcode
                   << std::dec << '\n';
         std::cout << "zone_bootstrap_payload=" << zoneBootstrap.value().payloadSize << '\n';
+        std::cout << "visible_mobs=" << gameReady.value().framework->visibleMobs().size() << '\n';
+        std::cout << "target_round_trip=complete\n";
+        std::cout << "target_handle=" << targetRoundTrip.value().target.handle << '\n';
+        std::cout << "target_hp=" << targetRoundTrip.value().target.currentHp << '/'
+                  << targetRoundTrip.value().target.maxHp << '\n';
+        std::cout << "target_sp=" << targetRoundTrip.value().target.currentSp << '/'
+                  << targetRoundTrip.value().target.maxSp << '\n';
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';
         return 1;
