@@ -38,6 +38,19 @@ struct LiveZoneReady {
     Shine::Protocol::TW2012::MapLoginAck mapLogin;
 };
 
+struct LiveGameReady {
+    std::unique_ptr<GameFrameWork> framework;
+};
+
+struct LiveZoneBootstrap {
+    std::uint16_t opcode{};
+    std::size_t payloadSize{};
+};
+
+Shine::Result<LiveZoneBootstrap> RunZoneWorldBootstrap(
+    LiveGameReady& gameReady,
+    LiveZoneReady& zoneReady);
+
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
     const Shine::Protocol::TW2012::TwLoginIdentity& identity) {
@@ -99,8 +112,7 @@ Shine::Result<WorldTransfer> RunLogin(
                 "TW2012 Login disconnected before world transfer");
         }
 
-        framework.ProcessNetMsg(
-            Shine::ByteView(buffer.data(), received.value()));
+        framework.ProcessNetMsg(Shine::ByteView(buffer.data(), received.value()));
     }
 }
 
@@ -150,8 +162,7 @@ Shine::Result<LiveWorldSession> RunWorldManager(const WorldTransfer& transfer) {
                 "TW2012 WorldManager disconnected before CharacterSelect");
         }
 
-        framework.ProcessNetMsg(
-            Shine::ByteView(buffer.data(), received.value()));
+        framework.ProcessNetMsg(Shine::ByteView(buffer.data(), received.value()));
     }
 }
 
@@ -204,8 +215,7 @@ Shine::Result<ZoneTransfer> RunCharacterSelect(LiveWorldSession& session) {
                 "TW2012 WorldManager disconnected before Zone transfer");
         }
 
-        framework.ProcessNetMsg(
-            Shine::ByteView(buffer.data(), received.value()));
+        framework.ProcessNetMsg(Shine::ByteView(buffer.data(), received.value()));
     }
 }
 
@@ -259,61 +269,60 @@ Shine::Result<LiveZoneReady> RunZone(
                 "TW2012 Zone disconnected before MAP_LOGINCOMPLETE");
         }
 
-        framework.ProcessNetMsg(
-            Shine::ByteView(buffer.data(), received.value()));
+        framework.ProcessNetMsg(Shine::ByteView(buffer.data(), received.value()));
     }
 }
 
-Shine::Result<bool> RunGameHandoff(
+Shine::Result<LiveGameReady> RunGameHandoff(
     LiveWorldSession& worldSession,
     LiveZoneReady& zoneReady) {
     if (!worldSession.connection || !worldSession.worldMgrNet) {
-        return Shine::Result<bool>::Failure(
+        return Shine::Result<LiveGameReady>::Failure(
             "TW2012 GameFrameWork handoff has no retained WorldManager session");
     }
     if (!zoneReady.connection || !zoneReady.zoneNet) {
-        return Shine::Result<bool>::Failure(
+        return Shine::Result<LiveGameReady>::Failure(
             "TW2012 GameFrameWork handoff has no retained Zone session");
     }
 
-    GameFrameWork game(
+    auto game = std::make_unique<GameFrameWork>(
         zoneReady.zoneNet,
         worldSession.worldMgrNet,
         zoneReady.mapLogin,
         std::move(worldSession.deferredWorldFrames));
-    if (game.state() == GameFrameWorkState::Failed) {
-        return Shine::Result<bool>::Failure(game.error());
+    if (game->state() == GameFrameWorkState::Failed) {
+        return Shine::Result<LiveGameReady>::Failure(game->error());
     }
-    if (!game.RequestPostHandoffWorldOptions()) {
-        return Shine::Result<bool>::Failure(
-            game.error().empty()
+    if (!game->RequestPostHandoffWorldOptions()) {
+        return Shine::Result<LiveGameReady>::Failure(
+            game->error().empty()
                 ? "TW2012 GameFrameWork could not start post-handoff WorldManager options"
-                : game.error());
+                : game->error());
     }
 
     std::array<Shine::Byte, 4096> buffer{};
     for (;;) {
-        if (game.state() == GameFrameWorkState::Failed) {
-            return Shine::Result<bool>::Failure(game.error());
+        if (game->state() == GameFrameWorkState::Failed) {
+            return Shine::Result<LiveGameReady>::Failure(game->error());
         }
-        if (game.postHandoffWorldOptionsComplete()) {
-            return Shine::Result<bool>::Success(true);
+        if (game->postHandoffWorldOptionsComplete()) {
+            return Shine::Result<LiveGameReady>::Success(
+                LiveGameReady{std::move(game)});
         }
 
         auto received = worldSession.connection->Receive(
             Shine::MutableByteView(buffer.data(), buffer.size()));
         if (!received.ok()) {
-            return Shine::Result<bool>::Failure(
+            return Shine::Result<LiveGameReady>::Failure(
                 "TW2012 WorldManager receive failed during GameFrameWork handoff: " +
                 received.error());
         }
         if (received.value() == 0) {
-            return Shine::Result<bool>::Failure(
+            return Shine::Result<LiveGameReady>::Failure(
                 "TW2012 WorldManager disconnected before post-handoff options completed");
         }
 
-        game.ProcessWorldMgrNetMsg(
-            Shine::ByteView(buffer.data(), received.value()));
+        game->ProcessWorldMgrNetMsg(Shine::ByteView(buffer.data(), received.value()));
     }
 }
 
@@ -374,17 +383,26 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        const auto gameHandoff = RunGameHandoff(worldSession.value(), zoneReady.value());
-        if (!gameHandoff.ok()) {
-            std::cerr << gameHandoff.error() << '\n';
+        auto gameReady = RunGameHandoff(worldSession.value(), zoneReady.value());
+        if (!gameReady.ok()) {
+            std::cerr << gameReady.error() << '\n';
             return 1;
         }
 
-        std::cout << "TW2012_CLIENT_LIVE=GAME_FRAMEWORK_READY\n";
+        const auto zoneBootstrap = RunZoneWorldBootstrap(gameReady.value(), zoneReady.value());
+        if (!zoneBootstrap.ok()) {
+            std::cerr << zoneBootstrap.error() << '\n';
+            return 1;
+        }
+
+        std::cout << "TW2012_CLIENT_LIVE=WORLD_STREAM_STARTED\n";
         std::cout << "character_handle=" << zoneReady.value().mapLogin.characterHandle << '\n';
         std::cout << "zone_x=" << zoneReady.value().mapLogin.x << '\n';
         std::cout << "zone_y=" << zoneReady.value().mapLogin.y << '\n';
-        std::cout << "post_handoff_world_options=" << (gameHandoff.value() ? "complete" : "incomplete") << '\n';
+        std::cout << "post_handoff_world_options=complete\n";
+        std::cout << "zone_bootstrap_opcode=0x" << std::hex << zoneBootstrap.value().opcode
+                  << std::dec << '\n';
+        std::cout << "zone_bootstrap_payload=" << zoneBootstrap.value().payloadSize << '\n';
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';
         return 1;
