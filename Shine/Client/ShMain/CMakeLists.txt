@@ -58,6 +58,7 @@ target_link_libraries(Tw2012ShnChecksumTests PRIVATE FiestaClientCore)
 if(WIN32)
     add_executable(Tw2012ClientLiveProbe
         tests/live/tw2012clientlive.cpp
+        tests/live/tw2012shnchecksum.cpp
         ../../src/Net/WinSockRuntime.cpp
         ../../src/Net/TcpConnection.cpp
         ../../src/Net/TcpClient.cpp
