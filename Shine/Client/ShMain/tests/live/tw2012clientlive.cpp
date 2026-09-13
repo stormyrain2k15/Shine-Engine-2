@@ -1,5 +1,6 @@
 #include "accountframework.h"
 #include "charselectframework.h"
+#include "GameFrameWork.h"
 #include "launchoptions.h"
 #include "loginworldnetframework.h"
 #include "twloginidentity.h"
@@ -32,12 +33,10 @@ struct LiveWorldSession {
 };
 
 struct LiveZoneReady {
+    std::unique_ptr<Shine::Net::TcpConnection> connection;
+    std::shared_ptr<Net> zoneNet;
     Shine::Protocol::TW2012::MapLoginAck mapLogin;
 };
-
-Shine::Result<bool> RunGameHandoff(
-    LiveWorldSession& worldSession,
-    LiveZoneReady& zoneReady);
 
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
@@ -220,12 +219,14 @@ Shine::Result<LiveZoneReady> RunZone(
     }
 
     auto connection = std::move(connected).value();
+    auto* connectionPtr = connection.get();
+    auto zoneNet = std::make_shared<Net>([connectionPtr](Shine::ByteView bytes) {
+        connectionPtr->Send(bytes);
+    });
     ZoneLoginNetFrameWork framework(
         transfer,
         std::move(checksum),
-        [&connection](Shine::ByteView bytes) {
-            connection->Send(bytes);
-        });
+        zoneNet);
     framework.OnConnected();
 
     std::array<Shine::Byte, 4096> buffer{};
@@ -239,8 +240,12 @@ Shine::Result<LiveZoneReady> RunZone(
                 return Shine::Result<LiveZoneReady>::Failure(
                     "TW2012 Zone reached MAP_LOGINCOMPLETE without MAP_LOGIN_ACK data");
             }
-            return Shine::Result<LiveZoneReady>::Success(
-                LiveZoneReady{*framework.mapLogin()});
+
+            LiveZoneReady ready;
+            ready.connection = std::move(connection);
+            ready.zoneNet = std::move(zoneNet);
+            ready.mapLogin = *framework.mapLogin();
+            return Shine::Result<LiveZoneReady>::Success(std::move(ready));
         }
 
         auto received = connection->Receive(
@@ -255,6 +260,59 @@ Shine::Result<LiveZoneReady> RunZone(
         }
 
         framework.ProcessNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
+
+Shine::Result<bool> RunGameHandoff(
+    LiveWorldSession& worldSession,
+    LiveZoneReady& zoneReady) {
+    if (!worldSession.connection || !worldSession.worldMgrNet) {
+        return Shine::Result<bool>::Failure(
+            "TW2012 GameFrameWork handoff has no retained WorldManager session");
+    }
+    if (!zoneReady.connection || !zoneReady.zoneNet) {
+        return Shine::Result<bool>::Failure(
+            "TW2012 GameFrameWork handoff has no retained Zone session");
+    }
+
+    GameFrameWork game(
+        zoneReady.zoneNet,
+        worldSession.worldMgrNet,
+        zoneReady.mapLogin,
+        std::move(worldSession.deferredWorldFrames));
+    if (game.state() == GameFrameWorkState::Failed) {
+        return Shine::Result<bool>::Failure(game.error());
+    }
+    if (!game.RequestPostHandoffWorldOptions()) {
+        return Shine::Result<bool>::Failure(
+            game.error().empty()
+                ? "TW2012 GameFrameWork could not start post-handoff WorldManager options"
+                : game.error());
+    }
+
+    std::array<Shine::Byte, 4096> buffer{};
+    for (;;) {
+        if (game.state() == GameFrameWorkState::Failed) {
+            return Shine::Result<bool>::Failure(game.error());
+        }
+        if (game.postHandoffWorldOptionsComplete()) {
+            return Shine::Result<bool>::Success(true);
+        }
+
+        auto received = worldSession.connection->Receive(
+            Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<bool>::Failure(
+                "TW2012 WorldManager receive failed during GameFrameWork handoff: " +
+                received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<bool>::Failure(
+                "TW2012 WorldManager disconnected before post-handoff options completed");
+        }
+
+        game.ProcessWorldMgrNetMsg(
             Shine::ByteView(buffer.data(), received.value()));
     }
 }
@@ -322,7 +380,7 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        std::cout << "TW2012_CLIENT_LIVE=ZONE_LOGIN_COMPLETE\n";
+        std::cout << "TW2012_CLIENT_LIVE=GAME_FRAMEWORK_READY\n";
         std::cout << "character_handle=" << zoneReady.value().mapLogin.characterHandle << '\n';
         std::cout << "zone_x=" << zoneReady.value().mapLogin.x << '\n';
         std::cout << "zone_y=" << zoneReady.value().mapLogin.y << '\n';
