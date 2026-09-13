@@ -77,6 +77,7 @@ public:
     void ProcessWorldMgrNetMsg(Shine::ByteView bytes);
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
+    [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
 
     [[nodiscard]] GameFrameWorkState state() const noexcept { return state_; }
     [[nodiscard]] const std::shared_ptr<Net>& ZoneNetShared() const noexcept { return m_spZoneNet; }
@@ -105,6 +106,9 @@ public:
     }
     [[nodiscard]] const std::optional<ClientTargetInfo>& targetInfo() const noexcept {
         return targetInfo_;
+    }
+    [[nodiscard]] const std::optional<std::uint16_t>& npcMenuHandle() const noexcept {
+        return npcMenuHandle_;
     }
     [[nodiscard]] const std::vector<ClientAbStateUpdate>& abStateUpdates() const noexcept {
         return abStateUpdates_;
@@ -141,6 +145,7 @@ private:
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
     std::optional<ClientTargetInfo> targetInfo_;
+    std::optional<std::uint16_t> npcMenuHandle_;
     std::vector<ClientAbStateUpdate> abStateUpdates_;
     std::size_t skillCastSuccessCount_{};
     std::vector<ClientSkillObjectHitStart> skillObjectHitStarts_;

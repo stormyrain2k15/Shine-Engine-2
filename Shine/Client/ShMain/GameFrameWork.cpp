@@ -137,6 +137,24 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kNpcMenuOpen.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 2U) {
+            Fail("TW2012 0x201C NPC menu-open payload must be exactly one uint16 handle");
+            return;
+        }
+        const auto handle = ReadU16(payload, 0U);
+        if (handle == 0U || handle == 0xFFFFU) {
+            Fail("TW2012 0x201C NPC menu-open contains an invalid handle");
+            return;
+        }
+        npcMenuHandle_ = handle;
+        if (!m_spZoneNet->SendFrame(kNpcMenuOpenAck.wire, Shine::ByteVector{1U})) {
+            Fail(m_spZoneNet->error());
+        }
+        return;
+    }
+
     if (frame.opcode == kBriefInfoAbStateChange.wire) {
         const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
         if (payload.size() != 14U) {
@@ -257,6 +275,34 @@ bool GameFrameWork::RequestTarget(std::uint16_t handle) {
     }
 
     targetInfo_.reset();
+    return true;
+}
+
+bool GameFrameWork::RequestNpcClick(std::uint16_t handle) {
+    if (state_ == GameFrameWorkState::Failed || !m_spZoneNet ||
+        handle == 0U || handle == 0xFFFFU) {
+        return false;
+    }
+
+    bool visible = false;
+    for (const auto& mob : visibleMobs_) {
+        if (mob.handle == handle) {
+            visible = true;
+            break;
+        }
+    }
+    if (!visible) return false;
+
+    Shine::ByteVector payload{
+        static_cast<Shine::Byte>(handle & 0xFFU),
+        static_cast<Shine::Byte>((handle >> 8U) & 0xFFU),
+    };
+    if (!m_spZoneNet->SendFrame(kNpcClick.wire, payload)) {
+        Fail(m_spZoneNet->error());
+        return false;
+    }
+
+    npcMenuHandle_.reset();
     return true;
 }
 
