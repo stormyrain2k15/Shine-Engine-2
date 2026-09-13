@@ -19,21 +19,14 @@
 #include <utility>
 #include <vector>
 
-struct LiveCharacterSelect {
-    std::uint16_t sessionHandle{};
-    ClientGameTime gameTime{};
-    std::vector<ClientAvatarInfo> avatars;
-};
-
 struct LiveWorldSession {
     std::unique_ptr<Shine::Net::TcpConnection> connection;
     std::shared_ptr<Net> worldMgrNet;
     std::uint16_t sessionHandle{};
     ClientGameTime gameTime{};
     std::vector<ClientAvatarInfo> avatars;
+    std::vector<Shine::Protocol::Frame> deferredWorldFrames;
 };
-
-Shine::Result<ZoneTransfer> RunCharacterSelect(LiveWorldSession& session);
 
 Shine::Result<WorldTransfer> RunLogin(
     const LaunchOptions& options,
@@ -101,46 +94,104 @@ Shine::Result<WorldTransfer> RunLogin(
     }
 }
 
-Shine::Result<LiveCharacterSelect> RunWorldManager(const WorldTransfer& transfer) {
+Shine::Result<LiveWorldSession> RunWorldManager(const WorldTransfer& transfer) {
     auto connected = Shine::Net::ConnectTcp(transfer.host, transfer.port);
     if (!connected.ok()) {
-        return Shine::Result<LiveCharacterSelect>::Failure(
+        return Shine::Result<LiveWorldSession>::Failure(
             "TW2012 WorldManager connect failed: " + connected.error());
     }
 
     auto connection = std::move(connected).value();
-    LoginWorldNetFrameWork framework(transfer, [&connection](Shine::ByteView bytes) {
-        connection->Send(bytes);
+    auto* connectionPtr = connection.get();
+    auto worldMgrNet = std::make_shared<Net>([connectionPtr](Shine::ByteView bytes) {
+        connectionPtr->Send(bytes);
     });
+    LoginWorldNetFrameWork framework(transfer, worldMgrNet);
     framework.OnConnected();
 
     std::array<Shine::Byte, 4096> buffer{};
     for (;;) {
         if (framework.state() == LoginWorldState::Failed) {
-            return Shine::Result<LiveCharacterSelect>::Failure(framework.error());
+            return Shine::Result<LiveWorldSession>::Failure(framework.error());
         }
 
         if (framework.state() == LoginWorldState::CharacterSelect) {
             if (!framework.gameTime().has_value()) {
-                return Shine::Result<LiveCharacterSelect>::Failure(
+                return Shine::Result<LiveWorldSession>::Failure(
                     "TW2012 WorldManager reached CharacterSelect without GameTime");
             }
 
-            LiveCharacterSelect ready;
+            LiveWorldSession ready;
+            ready.connection = std::move(connection);
+            ready.worldMgrNet = std::move(worldMgrNet);
             ready.sessionHandle = framework.sessionHandle();
             ready.gameTime = *framework.gameTime();
             ready.avatars = framework.avatars();
-            return Shine::Result<LiveCharacterSelect>::Success(std::move(ready));
+            return Shine::Result<LiveWorldSession>::Success(std::move(ready));
         }
 
         auto received = connection->Receive(Shine::MutableByteView(buffer.data(), buffer.size()));
         if (!received.ok()) {
-            return Shine::Result<LiveCharacterSelect>::Failure(
+            return Shine::Result<LiveWorldSession>::Failure(
                 "TW2012 WorldManager receive failed: " + received.error());
         }
         if (received.value() == 0) {
-            return Shine::Result<LiveCharacterSelect>::Failure(
+            return Shine::Result<LiveWorldSession>::Failure(
                 "TW2012 WorldManager disconnected before CharacterSelect");
+        }
+
+        framework.ProcessNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
+
+Shine::Result<ZoneTransfer> RunCharacterSelect(LiveWorldSession& session) {
+    if (!session.connection || !session.worldMgrNet) {
+        return Shine::Result<ZoneTransfer>::Failure(
+            "TW2012 character selection has no retained WorldManager session");
+    }
+    if (session.avatars.empty()) {
+        return Shine::Result<ZoneTransfer>::Failure(
+            "TW2012 WorldManager returned no selectable avatars");
+    }
+
+    CharSelectFrameWork framework(
+        session.worldMgrNet,
+        session.sessionHandle,
+        session.avatars);
+    if (framework.state() == CharSelectState::Failed) {
+        return Shine::Result<ZoneTransfer>::Failure(framework.error());
+    }
+
+    if (!framework.SelectSlot(session.avatars.front().slot)) {
+        return Shine::Result<ZoneTransfer>::Failure(framework.error());
+    }
+
+    std::array<Shine::Byte, 4096> buffer{};
+    for (;;) {
+        if (framework.state() == CharSelectState::Failed) {
+            return Shine::Result<ZoneTransfer>::Failure(framework.error());
+        }
+
+        if (framework.state() == CharSelectState::ZoneTransferReady) {
+            if (!framework.zoneTransfer().has_value()) {
+                return Shine::Result<ZoneTransfer>::Failure(
+                    "TW2012 character selection reached ZoneTransferReady without transfer data");
+            }
+            session.deferredWorldFrames = framework.deferredWorldFrames();
+            return Shine::Result<ZoneTransfer>::Success(*framework.zoneTransfer());
+        }
+
+        auto received = session.connection->Receive(
+            Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<ZoneTransfer>::Failure(
+                "TW2012 WorldManager receive failed during character selection: " +
+                received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<ZoneTransfer>::Failure(
+                "TW2012 WorldManager disconnected before Zone transfer");
         }
 
         framework.ProcessNetMsg(
@@ -175,25 +226,20 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        const auto characterSelect = RunWorldManager(transfer.value());
-        if (!characterSelect.ok()) {
-            std::cerr << characterSelect.error() << '\n';
+        auto worldSession = RunWorldManager(transfer.value());
+        if (!worldSession.ok()) {
+            std::cerr << worldSession.error() << '\n';
             return 1;
         }
 
-        const auto& ready = characterSelect.value();
-        LiveWorldSession session;
-        session.sessionHandle = ready.sessionHandle;
-        session.gameTime = ready.gameTime;
-        session.avatars = ready.avatars;
-
-        const auto zoneTransfer = RunCharacterSelect(session);
+        const auto zoneTransfer = RunCharacterSelect(worldSession.value());
         if (!zoneTransfer.ok()) {
             std::cerr << zoneTransfer.error() << '\n';
             return 1;
         }
 
-        std::cout << "TW2012_CLIENT_LIVE=CHARACTER_SELECT\n";
+        const auto& ready = worldSession.value();
+        std::cout << "TW2012_CLIENT_LIVE=ZONE_TRANSFER_READY\n";
         std::cout << "session_handle=" << ready.sessionHandle << '\n';
         std::cout << "game_time="
                   << std::setfill('0') << std::setw(2)
@@ -202,11 +248,8 @@ int main(int argc, char** argv) {
                   << std::setw(2) << static_cast<unsigned>(ready.gameTime.second)
                   << std::setfill(' ') << '\n';
         std::cout << "avatars=" << ready.avatars.size() << '\n';
-        for (const auto& avatar : ready.avatars) {
-            std::cout << "slot=" << static_cast<unsigned>(avatar.slot)
-                      << " char_no=" << avatar.charNo
-                      << " name=" << avatar.name << '\n';
-        }
+        std::cout << "selected_slot="
+                  << static_cast<unsigned>(zoneTransfer.value().slot) << '\n';
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';
         return 1;
