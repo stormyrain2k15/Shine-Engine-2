@@ -351,6 +351,21 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kItemPickAck.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 10U) {
+            Fail("TW2012 0x300A item-pick ACK payload must be exactly 10 bytes");
+            return;
+        }
+        itemPickAcks_.push_back(ClientItemPickAck{
+            ReadU16(payload, 0U),
+            ReadU32(payload, 2U),
+            ReadU16(payload, 6U),
+            ReadU16(payload, 8U),
+        });
+        return;
+    }
+
     if (frame.opcode == kSkillCooldown.wire) {
         const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
         if (payload.size() != 6U) {
