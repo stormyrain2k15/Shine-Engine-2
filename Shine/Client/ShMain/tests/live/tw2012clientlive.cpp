@@ -326,6 +326,49 @@ Shine::Result<LiveGameReady> RunGameHandoff(
     }
 }
 
+Shine::Result<LiveZoneBootstrap> RunZoneWorldBootstrap(
+    LiveGameReady& gameReady,
+    LiveZoneReady& zoneReady) {
+    if (!gameReady.framework) {
+        return Shine::Result<LiveZoneBootstrap>::Failure(
+            "TW2012 Zone world bootstrap has no GameFrameWork");
+    }
+    if (!zoneReady.connection || !zoneReady.zoneNet) {
+        return Shine::Result<LiveZoneBootstrap>::Failure(
+            "TW2012 Zone world bootstrap has no retained Zone session");
+    }
+
+    std::array<Shine::Byte, 4096> buffer{};
+    for (;;) {
+        if (gameReady.framework->state() == GameFrameWorkState::Failed) {
+            return Shine::Result<LiveZoneBootstrap>::Failure(gameReady.framework->error());
+        }
+
+        if (const auto* population = gameReady.framework->firstWorldPopulationFrame()) {
+            if (population->payload.empty()) {
+                return Shine::Result<LiveZoneBootstrap>::Failure(
+                    "TW2012 0x1C09 world-population payload is empty");
+            }
+            return Shine::Result<LiveZoneBootstrap>::Success(
+                LiveZoneBootstrap{population->opcode, population->payload.size()});
+        }
+
+        auto received = zoneReady.connection->Receive(
+            Shine::MutableByteView(buffer.data(), buffer.size()));
+        if (!received.ok()) {
+            return Shine::Result<LiveZoneBootstrap>::Failure(
+                "TW2012 Zone receive failed during world bootstrap: " + received.error());
+        }
+        if (received.value() == 0) {
+            return Shine::Result<LiveZoneBootstrap>::Failure(
+                "TW2012 Zone disconnected before first 0x1C09 world-population frame");
+        }
+
+        gameReady.framework->ProcessZoneNetMsg(
+            Shine::ByteView(buffer.data(), received.value()));
+    }
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> args;
     args.reserve(static_cast<std::size_t>(argc));
