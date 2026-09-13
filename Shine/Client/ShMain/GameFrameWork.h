@@ -41,6 +41,12 @@ struct ClientTargetInfo {
     std::uint16_t unknown20{};
 };
 
+struct ClientStopUpdate {
+    std::uint16_t handle{};
+    std::uint32_t x{};
+    std::uint32_t y{};
+};
+
 enum class ClientMovementKind : std::uint8_t {
     Walk,
     Run,
@@ -145,6 +151,24 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
+    [[nodiscard]] bool RequestStop(std::uint32_t x, std::uint32_t y) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet) return false;
+        Shine::ByteVector payload;
+        payload.reserve(8U);
+        const auto appendU32 = [&payload](std::uint32_t value) {
+            payload.push_back(static_cast<Shine::Byte>(value & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 8U) & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 16U) & 0xFFU));
+            payload.push_back(static_cast<Shine::Byte>((value >> 24U) & 0xFFU));
+        };
+        appendU32(x);
+        appendU32(y);
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kStopRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
     [[nodiscard]] bool RequestMoveWalk(
         std::uint32_t fromX,
         std::uint32_t fromY,
@@ -331,6 +355,9 @@ public:
     [[nodiscard]] const std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob>& visibleMobs() const noexcept {
         return visibleMobs_;
     }
+    [[nodiscard]] const std::vector<ClientStopUpdate>& stopUpdates() const noexcept {
+        return stopUpdates_;
+    }
     [[nodiscard]] const std::vector<ClientMovementUpdate>& movementUpdates() const noexcept {
         return movementUpdates_;
     }
@@ -392,6 +419,7 @@ private:
         PostHandoffWorldOptionsState::NotStarted};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
+    std::vector<ClientStopUpdate> stopUpdates_;
     std::vector<ClientMovementUpdate> movementUpdates_;
     std::optional<ClientTargetInfo> targetInfo_;
     std::optional<std::uint16_t> npcMenuHandle_;
