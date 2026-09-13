@@ -60,6 +60,8 @@ void ZoneLoginNetFrameWork::OnConnected() {
 
     error_.clear();
     mapLogin_.reset();
+    mapLoginError_ = 0;
+    wrongDataFileIndex_.reset();
     zoneNet_->ResetStream();
     state_ = ZoneLoginState::AwaitingSeed;
 }
@@ -90,6 +92,10 @@ void ZoneLoginNetFrameWork::DispatchFrame(const Shine::Protocol::Frame& frame) {
     }
     if (frame.opcode == kMapLoginAck.wire) {
         On_NC_MAP_LOGIN_ACK(frame);
+        return;
+    }
+    if (frame.opcode == kMapLoginFailAck.wire) {
+        On_NC_MAP_LOGINFAIL_ACK(frame);
         return;
     }
 
@@ -142,6 +148,29 @@ void ZoneLoginNetFrameWork::On_NC_MAP_LOGIN_ACK(const Shine::Protocol::Frame& fr
     state_ = ZoneLoginState::MapLoginAccepted;
     if (!NcMapLoginComplete()) return;
     state_ = ZoneLoginState::MapLoginCompleteSent;
+}
+
+void ZoneLoginNetFrameWork::On_NC_MAP_LOGINFAIL_ACK(const Shine::Protocol::Frame& frame) {
+    if (state_ != ZoneLoginState::AwaitingMapLoginAck) {
+        Fail("MAP_LOGINFAIL_ACK received outside AwaitingMapLoginAck state");
+        return;
+    }
+    if (frame.payload.size() != 3) {
+        Fail("TW2012 MAP_LOGINFAIL_ACK payload must be exactly three bytes");
+        return;
+    }
+
+    mapLoginError_ = ReadU16LE(frame.payload, 0);
+    if (mapLoginError_ == 0x0147U) {
+        wrongDataFileIndex_ = frame.payload[2];
+        Fail(
+            "TW2012 MAP_LOGIN failed with error code " + std::to_string(mapLoginError_) +
+            " at protected SHN index " + std::to_string(*wrongDataFileIndex_));
+        return;
+    }
+
+    wrongDataFileIndex_.reset();
+    Fail("TW2012 MAP_LOGIN failed with error code " + std::to_string(mapLoginError_));
 }
 
 bool ZoneLoginNetFrameWork::NcMapLoginReq() {
