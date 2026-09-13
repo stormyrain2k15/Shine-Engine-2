@@ -5,8 +5,10 @@
 #include "Common/Bytes.h"
 #include "Protocol/Frame.h"
 #include "Protocol/TW2012/BriefInfoPackets.h"
+#include "Protocol/TW2012/NpcMenuPackets.h"
 #include "Protocol/TW2012/ZonePackets.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -61,6 +63,17 @@ struct ClientSkillCooldown {
     std::uint32_t cooldownValue{};
 };
 
+struct ClientNpcShopTable {
+    Shine::Protocol::TW2012::NpcShopKind kind{Shine::Protocol::TW2012::NpcShopKind::Item};
+    std::uint16_t npcHandle{};
+    std::vector<Shine::Protocol::TW2012::NpcShopMenuEntry> entries;
+};
+
+struct ClientStorageOpenPage {
+    std::uint8_t page{};
+    std::array<Shine::Byte, 13U> raw{};
+};
+
 class GameFrameWork {
 public:
     GameFrameWork(
@@ -110,6 +123,12 @@ public:
     [[nodiscard]] const std::optional<std::uint16_t>& npcMenuHandle() const noexcept {
         return npcMenuHandle_;
     }
+    [[nodiscard]] const std::vector<ClientNpcShopTable>& npcShopTables() const noexcept {
+        return npcShopTables_;
+    }
+    [[nodiscard]] const std::vector<ClientStorageOpenPage>& storageOpenPages() const noexcept {
+        return storageOpenPages_;
+    }
     [[nodiscard]] const std::vector<ClientAbStateUpdate>& abStateUpdates() const noexcept {
         return abStateUpdates_;
     }
@@ -146,6 +165,8 @@ private:
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
     std::optional<ClientTargetInfo> targetInfo_;
     std::optional<std::uint16_t> npcMenuHandle_;
+    std::vector<ClientNpcShopTable> npcShopTables_;
+    std::vector<ClientStorageOpenPage> storageOpenPages_;
     std::vector<ClientAbStateUpdate> abStateUpdates_;
     std::size_t skillCastSuccessCount_{};
     std::vector<ClientSkillObjectHitStart> skillObjectHitStarts_;
