@@ -45,6 +45,22 @@ struct ClientAbStateUpdate {
     Shine::Protocol::TW2012::AbStateInformation info{};
 };
 
+enum class ClientBattleAbStateChangeKind : std::uint8_t {
+    Set,
+    Reset,
+};
+
+struct ClientBattleAbStateChange {
+    ClientBattleAbStateChangeKind kind{ClientBattleAbStateChangeKind::Set};
+    std::uint16_t handle{};
+    std::uint32_t stateId{};
+};
+
+struct ClientBattleAbStateInform {
+    std::uint32_t stateId{};
+    std::uint32_t keepMillis{};
+};
+
 struct ClientSkillObjectHitStart {
     std::uint16_t skillId{};
     std::uint16_t targetHandle{};
@@ -132,6 +148,12 @@ public:
     [[nodiscard]] const std::vector<ClientAbStateUpdate>& abStateUpdates() const noexcept {
         return abStateUpdates_;
     }
+    [[nodiscard]] const std::vector<ClientBattleAbStateChange>& battleAbStateChanges() const noexcept {
+        return battleAbStateChanges_;
+    }
+    [[nodiscard]] const std::vector<ClientBattleAbStateInform>& battleAbStateInforms() const noexcept {
+        return battleAbStateInforms_;
+    }
     [[nodiscard]] std::size_t skillCastSuccessCount() const noexcept {
         return skillCastSuccessCount_;
     }
@@ -168,6 +190,8 @@ private:
     std::vector<ClientNpcShopTable> npcShopTables_;
     std::vector<ClientStorageOpenPage> storageOpenPages_;
     std::vector<ClientAbStateUpdate> abStateUpdates_;
+    std::vector<ClientBattleAbStateChange> battleAbStateChanges_;
+    std::vector<ClientBattleAbStateInform> battleAbStateInforms_;
     std::size_t skillCastSuccessCount_{};
     std::vector<ClientSkillObjectHitStart> skillObjectHitStarts_;
     std::vector<ClientSkillFieldHitStart> skillFieldHitStarts_;
