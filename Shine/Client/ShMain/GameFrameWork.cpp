@@ -250,6 +250,35 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kBattleAbStateSet.wire || frame.opcode == kBattleAbStateReset.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 6U) {
+            Fail("TW2012 0x2427/0x2428 battle ABSTATE payload must be exactly 6 bytes");
+            return;
+        }
+        battleAbStateChanges_.push_back(ClientBattleAbStateChange{
+            frame.opcode == kBattleAbStateSet.wire
+                ? ClientBattleAbStateChangeKind::Set
+                : ClientBattleAbStateChangeKind::Reset,
+            ReadU16(payload, 0U),
+            ReadU32(payload, 2U),
+        });
+        return;
+    }
+
+    if (frame.opcode == kBattleAbStateInform.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 8U) {
+            Fail("TW2012 0x2429 battle ABSTATE inform payload must be exactly 8 bytes");
+            return;
+        }
+        battleAbStateInforms_.push_back(ClientBattleAbStateInform{
+            ReadU32(payload, 0U),
+            ReadU32(payload, 4U),
+        });
+        return;
+    }
+
     if (frame.opcode == kBattleSkillCastSuccessAck.wire) {
         if (!frame.payload.empty()) {
             Fail("TW2012 0x2435 skill-cast-success ACK payload must be empty");
