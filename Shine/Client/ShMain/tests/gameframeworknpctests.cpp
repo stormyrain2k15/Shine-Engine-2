@@ -98,6 +98,26 @@ void TestNpcClickAndMenuAckStayOnZoneCipherStream() {
     CHECK(ack.payload == ByteVector({1U}));
 }
 
+void TestNpcEndOfTradeUsesEmptyZoneFrame() {
+    std::vector<ByteVector> zoneWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    constexpr std::uint16_t zoneSeed = 59U;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    CHECK(game.RequestNpcEndOfTrade());
+    CHECK(zoneWrites.size() == 1U);
+
+    XorCipher verifier(zoneSeed);
+    const auto endTrade = DecodeClientFrame(zoneWrites.front(), verifier);
+    CHECK(endTrade.opcode == kNpcEndOfTrade.wire);
+    CHECK(endTrade.payload.empty());
+}
+
 void TestNpcClickRejectsUnknownHandleAndMalformedMenuOpen() {
     std::vector<ByteVector> zoneWrites;
     auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
@@ -119,6 +139,7 @@ void TestNpcClickRejectsUnknownHandleAndMalformedMenuOpen() {
 
 int main() {
     TestNpcClickAndMenuAckStayOnZoneCipherStream();
+    TestNpcEndOfTradeUsesEmptyZoneFrame();
     TestNpcClickRejectsUnknownHandleAndMalformedMenuOpen();
     std::cout << "GAME_FRAMEWORK_NPC_TESTS=PASS\n";
     return 0;
