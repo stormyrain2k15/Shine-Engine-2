@@ -68,44 +68,64 @@ void GameFrameWork::ProcessZoneNetMsg(Shine::ByteView bytes) {
 }
 
 void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
-    if (frame.opcode != kBriefInfoMob.wire) return;
+    if (frame.opcode == kBriefInfoMob.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.empty()) {
+            Fail("TW2012 0x1C09 world-population payload must include mob count");
+            return;
+        }
 
-    const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
-    if (payload.empty()) {
-        Fail("TW2012 0x1C09 world-population payload must include mob count");
+        const std::size_t count = payload[0];
+        const std::size_t expectedSize = 1U + count * kBriefInfoRegenMobSize;
+        if (payload.size() != expectedSize) {
+            Fail("TW2012 0x1C09 world-population payload size does not match mob count");
+            return;
+        }
+
+        std::vector<BriefInfoRegenMob> decoded;
+        decoded.reserve(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            const std::size_t base = 1U + index * kBriefInfoRegenMobSize;
+            BriefInfoRegenMob mob;
+            mob.handle = ReadU16(payload, base);
+            mob.mode = payload[base + 2U];
+            mob.mobId = ReadU16(payload, base + 3U);
+            mob.x = ReadU32(payload, base + 5U);
+            mob.y = ReadU32(payload, base + 9U);
+            mob.direction = payload[base + 13U];
+            mob.flagState = payload[base + 14U];
+            for (std::size_t i = 0; i < mob.flag.size(); ++i) {
+                mob.flag[i] = payload[base + 15U + i];
+            }
+            for (std::size_t i = 0; i < mob.animation.size(); ++i) {
+                mob.animation[i] = payload[base + 91U + i];
+            }
+            decoded.push_back(std::move(mob));
+        }
+
+        for (auto& mob : decoded) {
+            visibleMobs_.push_back(std::move(mob));
+        }
         return;
     }
 
-    const std::size_t count = payload[0];
-    const std::size_t expectedSize = 1U + count * kBriefInfoRegenMobSize;
-    if (payload.size() != expectedSize) {
-        Fail("TW2012 0x1C09 world-population payload size does not match mob count");
-        return;
-    }
-
-    std::vector<BriefInfoRegenMob> decoded;
-    decoded.reserve(count);
-    for (std::size_t index = 0; index < count; ++index) {
-        const std::size_t base = 1U + index * kBriefInfoRegenMobSize;
-        BriefInfoRegenMob mob;
-        mob.handle = ReadU16(payload, base);
-        mob.mode = payload[base + 2U];
-        mob.mobId = ReadU16(payload, base + 3U);
-        mob.x = ReadU32(payload, base + 5U);
-        mob.y = ReadU32(payload, base + 9U);
-        mob.direction = payload[base + 13U];
-        mob.flagState = payload[base + 14U];
-        for (std::size_t i = 0; i < mob.flag.size(); ++i) {
-            mob.flag[i] = payload[base + 15U + i];
+    if (frame.opcode == kBattleTargetInfo.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() != 22U) {
+            Fail("TW2012 0x2402 target-info payload must be exactly 22 bytes");
+            return;
         }
-        for (std::size_t i = 0; i < mob.animation.size(); ++i) {
-            mob.animation[i] = payload[base + 91U + i];
-        }
-        decoded.push_back(std::move(mob));
-    }
 
-    for (auto& mob : decoded) {
-        visibleMobs_.push_back(std::move(mob));
+        ClientTargetInfo target;
+        target.unknown0 = payload[0];
+        target.handle = ReadU16(payload, 1U);
+        target.currentHp = ReadU32(payload, 3U);
+        target.maxHp = ReadU32(payload, 7U);
+        target.currentSp = ReadU32(payload, 11U);
+        target.maxSp = ReadU32(payload, 15U);
+        target.unknown19 = payload[19U];
+        target.unknown20 = ReadU16(payload, 20U);
+        targetInfo_ = target;
     }
 }
 
@@ -116,6 +136,34 @@ const Shine::Protocol::Frame* GameFrameWork::firstWorldPopulationFrame() const n
         }
     }
     return nullptr;
+}
+
+bool GameFrameWork::RequestTarget(std::uint16_t handle) {
+    if (state_ == GameFrameWorkState::Failed || !m_spZoneNet ||
+        handle == 0U || handle == 0xFFFFU) {
+        return false;
+    }
+
+    bool visible = false;
+    for (const auto& mob : visibleMobs_) {
+        if (mob.handle == handle) {
+            visible = true;
+            break;
+        }
+    }
+    if (!visible) return false;
+
+    Shine::ByteVector payload{
+        static_cast<Shine::Byte>(handle & 0xFFU),
+        static_cast<Shine::Byte>((handle >> 8U) & 0xFFU),
+    };
+    if (!m_spZoneNet->SendFrame(kBattleTargetRequest.wire, payload)) {
+        Fail(m_spZoneNet->error());
+        return false;
+    }
+
+    targetInfo_.reset();
+    return true;
 }
 
 void GameFrameWork::ProcessWorldMgrNetMsg(Shine::ByteView bytes) {

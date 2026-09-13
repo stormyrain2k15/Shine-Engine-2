@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,17 @@ enum class PostHandoffWorldOptionsState {
     AwaitingWindowPositionAck,
     AwaitingAuxAck,
     Complete,
+};
+
+struct ClientTargetInfo {
+    std::uint8_t unknown0{};
+    std::uint16_t handle{};
+    std::uint32_t currentHp{};
+    std::uint32_t maxHp{};
+    std::uint32_t currentSp{};
+    std::uint32_t maxSp{};
+    std::uint8_t unknown19{};
+    std::uint16_t unknown20{};
 };
 
 class GameFrameWork {
@@ -40,6 +52,7 @@ public:
     void ProcessZoneNetMsg(Shine::ByteView bytes);
     void ProcessWorldMgrNetMsg(Shine::ByteView bytes);
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
+    [[nodiscard]] bool RequestTarget(std::uint16_t handle);
 
     [[nodiscard]] GameFrameWorkState state() const noexcept { return state_; }
     [[nodiscard]] const std::shared_ptr<Net>& ZoneNetShared() const noexcept { return m_spZoneNet; }
@@ -66,6 +79,9 @@ public:
     [[nodiscard]] const std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob>& visibleMobs() const noexcept {
         return visibleMobs_;
     }
+    [[nodiscard]] const std::optional<ClientTargetInfo>& targetInfo() const noexcept {
+        return targetInfo_;
+    }
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& worldMgrFrames() const noexcept {
         return worldMgrFrames_;
     }
@@ -85,6 +101,7 @@ private:
         PostHandoffWorldOptionsState::NotStarted};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
     std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
+    std::optional<ClientTargetInfo> targetInfo_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
 };
