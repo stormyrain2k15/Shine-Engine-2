@@ -317,6 +317,40 @@ void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == kBattleSkillHitDamage.wire) {
+        const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+        if (payload.size() < 5U) {
+            Fail("TW2012 0x2452 skill-damage payload must include index, caster, and target count");
+            return;
+        }
+
+        constexpr std::size_t targetSize = 14U;
+        const std::size_t count = payload[4U];
+        const std::size_t expectedSize = 5U + count * targetSize;
+        if (payload.size() != expectedSize) {
+            Fail("TW2012 0x2452 skill-damage payload size does not match target count");
+            return;
+        }
+
+        ClientSkillDamageEvent event;
+        event.index = ReadU16(payload, 0U);
+        event.casterHandle = ReadU16(payload, 2U);
+        event.targets.reserve(count);
+        for (std::size_t targetIndex = 0; targetIndex < count; ++targetIndex) {
+            const std::size_t base = 5U + targetIndex * targetSize;
+            ClientSkillDamageTarget target;
+            target.handle = ReadU16(payload, base);
+            target.flags[0] = payload[base + 2U];
+            target.flags[1] = payload[base + 3U];
+            target.hpChange = ReadU32(payload, base + 4U);
+            target.restHp = ReadU32(payload, base + 8U);
+            target.hpChangeOrder = ReadU16(payload, base + 12U);
+            event.targets.push_back(target);
+        }
+        skillDamageEvents_.push_back(std::move(event));
+        return;
+    }
+
     if (frame.opcode == kSkillCooldown.wire) {
         const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
         if (payload.size() != 6U) {
