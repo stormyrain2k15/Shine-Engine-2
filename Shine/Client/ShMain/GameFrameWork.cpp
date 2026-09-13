@@ -2,9 +2,26 @@
 
 #include "Protocol/TW2012/Opcodes.h"
 
+#include <cstddef>
 #include <utility>
 
 using namespace Shine::Protocol::TW2012;
+
+namespace {
+
+std::uint16_t ReadU16(Shine::ByteView bytes, std::size_t offset) {
+    return static_cast<std::uint16_t>(bytes[offset]) |
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1U]) << 8U);
+}
+
+std::uint32_t ReadU32(Shine::ByteView bytes, std::size_t offset) {
+    return static_cast<std::uint32_t>(bytes[offset]) |
+        (static_cast<std::uint32_t>(bytes[offset + 1U]) << 8U) |
+        (static_cast<std::uint32_t>(bytes[offset + 2U]) << 16U) |
+        (static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U);
+}
+
+} // namespace
 
 GameFrameWork::GameFrameWork(
     std::shared_ptr<Net> zoneNet,
@@ -44,7 +61,51 @@ void GameFrameWork::ProcessZoneNetMsg(Shine::ByteView bytes) {
     }
 
     for (auto& frame : frames.value()) {
+        HandleZoneFrame(frame);
+        if (state_ == GameFrameWorkState::Failed) return;
         zoneFrames_.push_back(std::move(frame));
+    }
+}
+
+void GameFrameWork::HandleZoneFrame(const Shine::Protocol::Frame& frame) {
+    if (frame.opcode != kBriefInfoMob.wire) return;
+
+    const auto payload = Shine::ByteView(frame.payload.data(), frame.payload.size());
+    if (payload.empty()) {
+        Fail("TW2012 0x1C09 world-population payload must include mob count");
+        return;
+    }
+
+    const std::size_t count = payload[0];
+    const std::size_t expectedSize = 1U + count * kBriefInfoRegenMobSize;
+    if (payload.size() != expectedSize) {
+        Fail("TW2012 0x1C09 world-population payload size does not match mob count");
+        return;
+    }
+
+    std::vector<BriefInfoRegenMob> decoded;
+    decoded.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        const std::size_t base = 1U + index * kBriefInfoRegenMobSize;
+        BriefInfoRegenMob mob;
+        mob.handle = ReadU16(payload, base);
+        mob.mode = payload[base + 2U];
+        mob.mobId = ReadU16(payload, base + 3U);
+        mob.x = ReadU32(payload, base + 5U);
+        mob.y = ReadU32(payload, base + 9U);
+        mob.direction = payload[base + 13U];
+        mob.flagState = payload[base + 14U];
+        for (std::size_t i = 0; i < mob.flag.size(); ++i) {
+            mob.flag[i] = payload[base + 15U + i];
+        }
+        for (std::size_t i = 0; i < mob.animation.size(); ++i) {
+            mob.animation[i] = payload[base + 91U + i];
+        }
+        decoded.push_back(std::move(mob));
+    }
+
+    for (auto& mob : decoded) {
+        visibleMobs_.push_back(std::move(mob));
     }
 }
 

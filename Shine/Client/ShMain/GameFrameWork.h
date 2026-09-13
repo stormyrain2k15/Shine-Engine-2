@@ -4,6 +4,7 @@
 
 #include "Common/Bytes.h"
 #include "Protocol/Frame.h"
+#include "Protocol/TW2012/BriefInfoPackets.h"
 #include "Protocol/TW2012/ZonePackets.h"
 
 #include <cstdint>
@@ -62,12 +63,16 @@ public:
         return zoneFrames_;
     }
     [[nodiscard]] const Shine::Protocol::Frame* firstWorldPopulationFrame() const noexcept;
+    [[nodiscard]] const std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob>& visibleMobs() const noexcept {
+        return visibleMobs_;
+    }
     [[nodiscard]] const std::vector<Shine::Protocol::Frame>& worldMgrFrames() const noexcept {
         return worldMgrFrames_;
     }
     [[nodiscard]] const std::string& error() const noexcept { return error_; }
 
 private:
+    void HandleZoneFrame(const Shine::Protocol::Frame& frame);
     void HandlePostHandoffWorldOptionFrame(const Shine::Protocol::Frame& frame);
     bool SendWorldFrame(std::uint16_t opcode);
     void Fail(std::string message);
@@ -79,6 +84,7 @@ private:
     PostHandoffWorldOptionsState postHandoffWorldOptionsState_{
         PostHandoffWorldOptionsState::NotStarted};
     std::vector<Shine::Protocol::Frame> zoneFrames_;
+    std::vector<Shine::Protocol::TW2012::BriefInfoRegenMob> visibleMobs_;
     std::vector<Shine::Protocol::Frame> worldMgrFrames_;
     std::string error_;
 };
