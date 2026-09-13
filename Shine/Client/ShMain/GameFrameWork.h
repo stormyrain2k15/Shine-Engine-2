@@ -6,6 +6,7 @@
 #include "Protocol/Frame.h"
 #include "Protocol/TW2012/BriefInfoPackets.h"
 #include "Protocol/TW2012/NpcMenuPackets.h"
+#include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/ZonePackets.h"
 
 #include <array>
@@ -128,7 +129,21 @@ public:
     [[nodiscard]] bool RequestPostHandoffWorldOptions();
     [[nodiscard]] bool RequestTarget(std::uint16_t handle);
     [[nodiscard]] bool RequestNpcClick(std::uint16_t handle);
-    [[nodiscard]] bool RequestItemPick(std::uint16_t groundHandle);
+    [[nodiscard]] bool RequestItemPick(std::uint16_t groundHandle) {
+        if (state_ == GameFrameWorkState::Failed || !m_spZoneNet ||
+            groundHandle == 0U || groundHandle == 0xFFFFU) {
+            return false;
+        }
+        Shine::ByteVector payload{
+            static_cast<Shine::Byte>(groundHandle & 0xFFU),
+            static_cast<Shine::Byte>((groundHandle >> 8U) & 0xFFU),
+        };
+        if (!m_spZoneNet->SendFrame(Shine::Protocol::TW2012::kItemPickRequest.wire, payload)) {
+            Fail(m_spZoneNet->error());
+            return false;
+        }
+        return true;
+    }
 
     [[nodiscard]] GameFrameWorkState state() const noexcept { return state_; }
     [[nodiscard]] const std::shared_ptr<Net>& ZoneNetShared() const noexcept { return m_spZoneNet; }
