@@ -27,6 +27,8 @@ using namespace Shine::Protocol::TW2012;
         }                                                                                      \
     } while (false)
 
+constexpr std::uint16_t kChangeModeRequestWire = 0x2008U;
+constexpr std::uint16_t kSomeoneChangeModeWire = 0x2009U;
 constexpr std::uint16_t kStopRequestWire = 0x2012U;
 constexpr std::uint16_t kSomeoneStopWire = 0x2013U;
 constexpr std::uint16_t kSomeoneMoveWalkWire = 0x2018U;
@@ -85,6 +87,14 @@ ByteVector StopPayload(std::uint16_t handle, std::uint32_t x, std::uint32_t y) {
     return payload;
 }
 
+ByteVector ModePayload(std::uint16_t handle, Shine::Byte mode) {
+    ByteVector payload;
+    AppendU16(payload, handle);
+    payload.push_back(mode);
+    CHECK(payload.size() == 3U);
+    return payload;
+}
+
 ByteVector MovementPayload(
     std::uint16_t handle,
     std::uint32_t fromX,
@@ -119,6 +129,26 @@ ByteVector MovementRequestPayload(
     payload.push_back(moveAttr);
     CHECK(payload.size() == 17U);
     return payload;
+}
+
+void TestSendsTw2012ChangeModeRequest() {
+    std::vector<ByteVector> zoneWrites;
+    auto zoneNet = std::make_shared<Net>([&](ByteView bytes) {
+        zoneWrites.emplace_back(bytes.begin(), bytes.end());
+    });
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    constexpr std::uint16_t zoneSeed = 29U;
+    CHECK(zoneNet->SetXorPosition(zoneSeed));
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    CHECK(game.RequestChangeMode(0x7BU));
+    CHECK(zoneWrites.size() == 1U);
+
+    XorCipher verifier(zoneSeed);
+    const auto changeMode = DecodeClientFrame(zoneWrites.front(), verifier);
+    CHECK(changeMode.opcode == kChangeModeRequestWire);
+    CHECK(changeMode.payload == ByteVector({0x7BU}));
 }
 
 void TestSendsTw2012StopRequest() {
@@ -184,6 +214,22 @@ void TestSendsTw2012MovementRequests() {
         0x21222324U,
         0x31323334U,
         0x80U));
+}
+
+void TestDecodesTw2012ChangeModeStream() {
+    auto zoneNet = std::make_shared<Net>([](ByteView) {});
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+    GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+
+    game.ProcessZoneNetMsg(ServerFrame(
+        kSomeoneChangeModeWire,
+        ModePayload(0x4321U, 0x7BU)));
+
+    CHECK(game.state() == GameFrameWorkState::Active);
+    CHECK(game.modeUpdates().size() == 1U);
+    const auto& update = game.modeUpdates().front();
+    CHECK(update.handle == 0x4321U);
+    CHECK(update.mode == 0x7BU);
 }
 
 void TestDecodesTw2012StopStream() {
@@ -254,6 +300,24 @@ void TestDecodesTw2012MovementStream() {
     CHECK(game.state() == GameFrameWorkState::Active);
 }
 
+void TestRejectsMalformedChangeModeWidths() {
+    auto worldNet = std::make_shared<Net>([](ByteView) {});
+
+    {
+        auto zoneNet = std::make_shared<Net>([](ByteView) {});
+        GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+        game.ProcessZoneNetMsg(ServerFrame(kSomeoneChangeModeWire, ByteVector(2U, 0U)));
+        CHECK(game.state() == GameFrameWorkState::Failed);
+    }
+
+    {
+        auto zoneNet = std::make_shared<Net>([](ByteView) {});
+        GameFrameWork game(zoneNet, worldNet, MakeMapLogin());
+        game.ProcessZoneNetMsg(ServerFrame(kSomeoneChangeModeWire, ByteVector(4U, 0U)));
+        CHECK(game.state() == GameFrameWorkState::Failed);
+    }
+}
+
 void TestRejectsMalformedStopWidths() {
     auto worldNet = std::make_shared<Net>([](ByteView) {});
 
@@ -293,10 +357,13 @@ void TestRejectsNonTwMovementWidths() {
 } // namespace
 
 int main() {
+    TestSendsTw2012ChangeModeRequest();
     TestSendsTw2012StopRequest();
     TestSendsTw2012MovementRequests();
+    TestDecodesTw2012ChangeModeStream();
     TestDecodesTw2012StopStream();
     TestDecodesTw2012MovementStream();
+    TestRejectsMalformedChangeModeWidths();
     TestRejectsMalformedStopWidths();
     TestRejectsNonTwMovementWidths();
     std::cout << "GAME_FRAMEWORK_MOVEMENT_TESTS=PASS\n";
