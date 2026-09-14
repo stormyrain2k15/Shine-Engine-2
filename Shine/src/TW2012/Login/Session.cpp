@@ -268,6 +268,30 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         return;
     }
 
+    if (legacyV2Client_) {
+        const auto token = FoldTransferValidation(
+            ByteView(validation->data(), validation->size()));
+        if (token >= kWorldTransferSlotCount) {
+            CloseProtocol("Shine V2 2006 transfer token is invalid");
+            return;
+        }
+        auto payload = Protocol::V2_2006::EncodeWorldSelectAckPayload(
+            static_cast<std::uint8_t>(endpoint->status),
+            endpoint->host,
+            endpoint->playerPort,
+            token);
+        if (!payload.ok()) {
+            CloseProtocol("Shine V2 2006 world endpoint cannot be encoded");
+            return;
+        }
+        if (SendFrame(kWorldSelectAck.wire, std::move(payload).value())) {
+            Log("Shine V2 2006 world selected id=" + std::to_string(worldId) +
+                " transfer=" + endpoint->host + ':' + std::to_string(endpoint->playerPort) +
+                " token=" + std::to_string(token));
+        }
+        return;
+    }
+
     auto payload = EncodeWorldSelectAck(
         endpoint->status, endpoint->host, endpoint->playerPort, *validation);
     if (!payload.ok()) {
