@@ -5,6 +5,33 @@
 namespace Shine::TW2012::WorldManager {
 using namespace Protocol::TW2012;
 
+namespace {
+bool IsLegacyTokenRequest(const LoginWorldRequest& request) noexcept {
+    if (request.validation[2] != static_cast<Byte>('V') ||
+        request.validation[3] != static_cast<Byte>('2') ||
+        request.validation[62] != static_cast<Byte>('V') ||
+        request.validation[63] != static_cast<Byte>('2')) {
+        return false;
+    }
+    return std::all_of(
+        request.validation.begin() + 4,
+        request.validation.begin() + 62,
+        [](Byte value) { return value == 0; });
+}
+
+std::uint16_t LegacyToken(const LoginWorldRequest& request) noexcept {
+    return static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(request.validation[0]) |
+        (static_cast<std::uint16_t>(request.validation[1]) << 8U));
+}
+
+std::array<Byte, 16> LegacyUserId(const LoginWorldRequest& request) noexcept {
+    std::array<Byte, 16> userId{};
+    std::copy_n(request.userId.begin(), userId.size(), userId.begin());
+    return userId;
+}
+}
+
 bool TransferRegistry::Matches(
     const WillLoginRequest& stored,
     const LoginWorldRequest& request) noexcept {
@@ -32,6 +59,16 @@ bool TransferRegistry::Add(const WillLoginRequest& request) {
 
 std::optional<std::uint32_t> TransferRegistry::Find(
     const LoginWorldRequest& request) const {
+    if (IsLegacyTokenRequest(request)) {
+        const auto token = LegacyToken(request);
+        if (token >= kWorldTransferSlotCount) return std::nullopt;
+        const auto userId = LegacyUserId(request);
+        std::lock_guard lock(mutex_);
+        const auto& stored = transfers_[token];
+        if (!stored || !MatchesLegacy(*stored, userId, token)) return std::nullopt;
+        return stored->userNo;
+    }
+
     const auto slot = FoldTransferValidation(request.validation);
     if (slot >= kWorldTransferSlotCount) return std::nullopt;
 
@@ -43,6 +80,10 @@ std::optional<std::uint32_t> TransferRegistry::Find(
 
 std::optional<std::uint32_t> TransferRegistry::Consume(
     const LoginWorldRequest& request) {
+    if (IsLegacyTokenRequest(request)) {
+        return ConsumeLegacy(LegacyUserId(request), LegacyToken(request));
+    }
+
     const auto slot = FoldTransferValidation(request.validation);
     if (slot >= kWorldTransferSlotCount) return std::nullopt;
 
