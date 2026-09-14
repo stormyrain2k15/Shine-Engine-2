@@ -16,6 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Shine V2 2006 login ACK contract
+        run: |
+          c++ -std=c++20 -I Shine/src Shine/tests/V2_2006/LoginAckContractTests.cpp -o /tmp/shine-v2-login-ack-test
+          /tmp/shine-v2-login-ack-test
+
       - name: Install ODBC headers
         run: sudo apt-get update && sudo apt-get install -y unixodbc-dev
 
