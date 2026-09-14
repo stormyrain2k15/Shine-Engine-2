@@ -4,6 +4,7 @@
 #include "Common/Result.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -16,10 +17,20 @@ inline constexpr std::uint16_t kLoginRequestWire = 0x0C06;
 inline constexpr std::size_t kAccountIdWidth = 16;
 inline constexpr std::size_t kPasswordWidth = 16;
 inline constexpr std::size_t kLoginPayloadSize = kAccountIdWidth + kPasswordWidth;
+inline constexpr std::size_t kWorldHostWidth = 16;
+inline constexpr std::size_t kWorldTransferTokenWidth = 2;
+inline constexpr std::size_t kLoginWorldPayloadSize = kAccountIdWidth + kWorldTransferTokenWidth;
+inline constexpr std::size_t kWorldSelectAckPayloadSize =
+    1 + kWorldHostWidth + 2 + kWorldTransferTokenWidth;
 
 struct LegacyLoginIdentity {
     std::string accountId;
     std::string password;
+};
+
+struct LegacyLoginWorldRequest {
+    std::array<Byte, kAccountIdWidth> accountId{};
+    std::uint16_t token{};
 };
 
 namespace Detail {
@@ -31,6 +42,17 @@ inline std::string ReadFixedField(ByteView payload, std::size_t offset, std::siz
     }
     while (!value.empty() && value.back() == '\0') value.pop_back();
     return value;
+}
+
+inline bool IsAscii(std::string_view value) noexcept {
+    return std::all_of(value.begin(), value.end(), [](unsigned char ch) {
+        return ch <= 0x7FU;
+    });
+}
+
+inline void AppendU16LE(ByteVector& out, std::uint16_t value) {
+    out.push_back(static_cast<Byte>(value & 0xFFU));
+    out.push_back(static_cast<Byte>((value >> 8U) & 0xFFU));
 }
 }
 
@@ -58,6 +80,44 @@ inline std::string ReadFixedField(ByteView payload, std::size_t offset, std::siz
     std::copy(accountId.begin(), accountId.end(), payload.begin());
     payload.insert(payload.end(), worldListPayload.begin(), worldListPayload.end());
     return Result<ByteVector>::Success(std::move(payload));
+}
+
+[[nodiscard]] inline Result<ByteVector> EncodeWorldSelectAckPayload(
+    std::uint8_t status,
+    std::string_view host,
+    std::uint16_t port,
+    std::uint16_t token) {
+    if (host.empty() || host.size() > kWorldHostWidth) {
+        return Result<ByteVector>::Failure(
+            "Shine V2 2006 world host must be 1..16 bytes");
+    }
+    if (!Detail::IsAscii(host)) {
+        return Result<ByteVector>::Failure(
+            "Shine V2 2006 world host must be ASCII");
+    }
+
+    ByteVector payload;
+    payload.reserve(kWorldSelectAckPayloadSize);
+    payload.push_back(status);
+    payload.insert(payload.end(), host.begin(), host.end());
+    payload.insert(payload.end(), kWorldHostWidth - host.size(), 0);
+    Detail::AppendU16LE(payload, port);
+    Detail::AppendU16LE(payload, token);
+    return Result<ByteVector>::Success(std::move(payload));
+}
+
+[[nodiscard]] inline Result<LegacyLoginWorldRequest> ParseLoginWorldRequest(ByteView payload) {
+    if (payload.size() != kLoginWorldPayloadSize) {
+        return Result<LegacyLoginWorldRequest>::Failure(
+            "Shine V2 2006 LOGINWORLD payload must be exactly 18 bytes");
+    }
+
+    LegacyLoginWorldRequest request;
+    std::copy_n(payload.begin(), request.accountId.size(), request.accountId.begin());
+    request.token = static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(payload[16]) |
+        (static_cast<std::uint16_t>(payload[17]) << 8U));
+    return Result<LegacyLoginWorldRequest>::Success(request);
 }
 
 }
