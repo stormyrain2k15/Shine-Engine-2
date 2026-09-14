@@ -1,5 +1,6 @@
 #include "TW2012/WorldManager/CharacterLoginBridge.h"
 
+#include "Protocol/V2_2006/PostHandoffPackets.h"
 #include "Protocol/TW2012/CharacterLoginPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/S2SPackets.h"
@@ -72,6 +73,16 @@ Result<std::optional<Protocol::Frame>> BuildRetailPostHandoffResponse(
     std::uint16_t requestOpcode,
     ByteView requestPayload) {
     using namespace Protocol::TW2012;
+
+    if (requestOpcode == 0x7002 || requestOpcode == 0x700E || requestOpcode == 0x700A) {
+        auto legacy = Protocol::V2_2006::BuildPostHandoffCompletionResponse(
+            requestOpcode, requestPayload);
+        if (!legacy.ok()) {
+            return Result<std::optional<Protocol::Frame>>::Failure(legacy.error());
+        }
+        return Result<std::optional<Protocol::Frame>>::Success(
+            std::optional<Protocol::Frame>{std::move(legacy.value())});
+    }
 
     const auto requireEmpty = [&]() -> Result<std::optional<Protocol::Frame>> {
         if (!requestPayload.empty()) {
