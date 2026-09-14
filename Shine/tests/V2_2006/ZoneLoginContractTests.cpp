@@ -29,5 +29,12 @@ int main() {
 
     Check(!ParseMapLoginRequest(ByteVector(17, 0)).ok());
     Check(!ParseMapLoginRequest(ByteVector(19, 0)).ok());
+
+    // September 2006's CHAR dispatcher does not share the TW2012 pre-0x1802
+    // packet contract. Its 0x1038..0x103E handlers expect legacy character-keyed
+    // layouts, while the later 0x1047+ bootstrap commands are outside that
+    // dispatcher. Keep the V2 map-login boundary clean: 0x1801 -> 0x1802.
+    const auto bootstrap = BuildPreMapLoginBootstrapFrames();
+    Check(bootstrap.empty());
     return 0;
 }
