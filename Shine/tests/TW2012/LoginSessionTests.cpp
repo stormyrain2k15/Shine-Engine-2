@@ -39,13 +39,12 @@ ByteVector FixedLoginPayload(const TwLoginIdentity& identity) {
 }
 
 ByteVector FixedLegacyLoginPayload(std::string_view accountId, std::string_view password) {
-    using namespace Shine::Protocol::V2_2006;
-    CHECK(accountId.size() <= kAccountIdWidth);
-    CHECK(password.size() <= kPasswordWidth);
-    ByteVector payload(kLoginPayloadSize, 0);
+    CHECK(accountId.size() <= Shine::Protocol::V2_2006::kAccountIdWidth);
+    CHECK(password.size() <= Shine::Protocol::V2_2006::kPasswordWidth);
+    ByteVector payload(Shine::Protocol::V2_2006::kLoginPayloadSize, 0);
     std::copy(accountId.begin(), accountId.end(), payload.begin());
     std::copy(password.begin(), password.end(),
-              payload.begin() + static_cast<std::ptrdiff_t>(kAccountIdWidth));
+              payload.begin() + static_cast<std::ptrdiff_t>(Shine::Protocol::V2_2006::kAccountIdWidth));
     return payload;
 }
 
@@ -69,20 +68,19 @@ int main() {
     using namespace Shine::TW2012::Tests;
 
     {
-        using namespace Shine::Protocol::V2_2006;
         auto payload = FixedLegacyLoginPayload("crystal", "fiesta");
-        const auto parsed = ParseLoginRequest(payload);
+        const auto parsed = Shine::Protocol::V2_2006::ParseLoginRequest(payload);
         CHECK(parsed.ok());
         if (parsed.ok()) {
             CHECK(parsed.value().accountId == "crystal");
             CHECK(parsed.value().password == "fiesta");
         }
-        CHECK(kLoginRequestWire == 0x0C06);
-        CHECK(kAccountIdWidth == 16);
-        CHECK(kPasswordWidth == 16);
-        CHECK(kLoginPayloadSize == 32);
-        CHECK(!ParseLoginRequest(ByteVector(31, 0)).ok());
-        CHECK(!ParseLoginRequest(ByteVector(33, 0)).ok());
+        CHECK(Shine::Protocol::V2_2006::kLoginRequestWire == 0x0C06);
+        CHECK(Shine::Protocol::V2_2006::kAccountIdWidth == 16);
+        CHECK(Shine::Protocol::V2_2006::kPasswordWidth == 16);
+        CHECK(Shine::Protocol::V2_2006::kLoginPayloadSize == 32);
+        CHECK(!Shine::Protocol::V2_2006::ParseLoginRequest(ByteVector(31, 0)).ok());
+        CHECK(!Shine::Protocol::V2_2006::ParseLoginRequest(ByteVector(33, 0)).ok());
     }
 
     {
