@@ -2,7 +2,6 @@
 #include "Protocol/V2_2006/LoginPackets.h"
 #include "TW2012/WorldManager/TransferRegistry.h"
 
-#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -16,7 +15,6 @@ void Check(bool value) {
 int main() {
     using namespace Shine;
     using namespace Shine::Protocol::TW2012;
-    using namespace Shine::Protocol::V2_2006;
     using namespace Shine::TW2012::WorldManager;
 
     std::uint32_t randState = 0x5A3C5A5FU;
@@ -24,12 +22,12 @@ int main() {
     const auto token = FoldTransferValidation(validation);
     Check(token == 1);
 
-    const auto selectAck = EncodeWorldSelectAckPayload(
-        WorldStatus::Low, "127.0.0.1", 9110, token);
+    const auto selectAck = Shine::Protocol::V2_2006::EncodeWorldSelectAckPayload(
+        static_cast<std::uint8_t>(WorldStatus::Low), "127.0.0.1", 9110, token);
     Check(selectAck.ok());
     if (selectAck.ok()) {
         const auto& payload = selectAck.value();
-        Check(payload.size() == 21);
+        Check(payload.size() == Shine::Protocol::V2_2006::kWorldSelectAckPayloadSize);
         Check(payload[0] == static_cast<Byte>(WorldStatus::Low));
         Check(payload[17] == 0x96);
         Check(payload[18] == 0x23);
@@ -37,7 +35,7 @@ int main() {
         Check(payload[20] == 0x00);
     }
 
-    ByteVector loginWorldPayload(kLoginWorldPayloadSize, 0);
+    ByteVector loginWorldPayload(Shine::Protocol::V2_2006::kLoginWorldPayloadSize, 0);
     const std::string user = "test";
     for (std::size_t i = 0; i < user.size(); ++i) {
         loginWorldPayload[i] = static_cast<Byte>(user[i]);
@@ -45,7 +43,7 @@ int main() {
     loginWorldPayload[16] = static_cast<Byte>(token & 0xFFU);
     loginWorldPayload[17] = static_cast<Byte>((token >> 8U) & 0xFFU);
 
-    const auto parsed = ParseLoginWorldRequest(loginWorldPayload);
+    const auto parsed = Shine::Protocol::V2_2006::ParseLoginWorldRequest(loginWorldPayload);
     Check(parsed.ok());
     if (!parsed.ok()) return 1;
     Check(parsed.value().token == token);
