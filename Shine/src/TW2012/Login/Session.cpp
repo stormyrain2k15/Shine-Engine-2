@@ -182,17 +182,27 @@ void Session::HandleLegacyLogin(const Protocol::Frame& frame) {
 
     if (result.status == AuthStatus::Accepted) {
         const auto liveWorlds = worlds_.snapshot();
-        auto payload = EncodeWorldListPayload(liveWorlds);
-        if (!payload.ok()) {
+        auto worldList = EncodeWorldListPayload(liveWorlds);
+        if (!worldList.ok()) {
             CloseProtocol("configured world list cannot be encoded for Shine V2 2006");
             return;
         }
+
+        const auto& worldListPayload = worldList.value();
+        auto payload = Protocol::V2_2006::EncodeLoginAckPayload(
+            legacyIdentity.accountId,
+            ByteView(worldListPayload.data(), worldListPayload.size()));
+        if (!payload.ok()) {
+            CloseProtocol("Shine V2 2006 login ACK cannot be encoded");
+            return;
+        }
+
         if (SendFrame(kLoginAck.wire, std::move(payload).value())) {
             accountId_ = result.accountId;
             authenticatedUserId_ = legacyIdentity.accountId;
             authenticated_ = true;
             Log("Shine V2 2006 authentication accepted account=" + std::to_string(accountId_));
-            Log("world list sent count=" + std::to_string(liveWorlds.size()));
+            Log("Shine V2 2006 world list sent count=" + std::to_string(liveWorlds.size()));
         }
         return;
     }
