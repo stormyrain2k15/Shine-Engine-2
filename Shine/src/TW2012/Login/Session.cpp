@@ -4,6 +4,7 @@
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/V2_2006/LoginPackets.h"
 
 #include <iomanip>
 #include <sstream>
@@ -63,8 +64,11 @@ void Session::OnTransportBytesReceived(std::size_t bytes) {
 void Session::OnFrame(const Protocol::Frame& frame) {
     if (closed_) return;
 
+    const bool sensitivePayload =
+        frame.opcode == kTwLoginRequest.wire ||
+        frame.opcode == Protocol::V2_2006::kLoginRequestWire;
     Log(FormatClientRequestTrace(frame));
-    Log(FormatClientPayloadTrace(frame, frame.opcode == kTwLoginRequest.wire));
+    Log(FormatClientPayloadTrace(frame, sensitivePayload));
 
     if (!connected_) {
         CloseProtocol("packet received before connection initialization");
@@ -77,6 +81,10 @@ void Session::OnFrame(const Protocol::Frame& frame) {
     }
     if (frame.opcode == kXTrapRequest.wire) {
         if (SendFrame(kXTrapAck.wire, EncodeAllowed(true))) Log("XTrap request acknowledged");
+        return;
+    }
+    if (frame.opcode == Protocol::V2_2006::kLoginRequestWire) {
+        HandleLegacyLogin(frame);
         return;
     }
     if (frame.opcode == kTwLoginRequest.wire) {
@@ -155,6 +163,64 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
     accountId_ = 0;
     authenticatedUserId_.clear();
     if (SendFrame(kLoginFailAck.wire, EncodeLoginError(error))) Log("authentication rejected");
+}
+
+void Session::HandleLegacyLogin(const Protocol::Frame& frame) {
+    auto parsed = Protocol::V2_2006::ParseLoginRequest(frame.payload);
+    if (!parsed.ok()) {
+        CloseProtocol("malformed Shine V2 2006 login payload");
+        return;
+    }
+
+    const auto& legacyIdentity = parsed.value();
+    Log("Shine V2 2006 login request user=" + legacyIdentity.accountId);
+
+    TwLoginIdentity authIdentity;
+    authIdentity.username = legacyIdentity.accountId;
+    authIdentity.serial = legacyIdentity.password;
+    const auto result = accounts_.Authenticate(authIdentity);
+
+    if (result.status == AuthStatus::Accepted) {
+        const auto liveWorlds = worlds_.snapshot();
+        auto payload = EncodeWorldListPayload(liveWorlds);
+        if (!payload.ok()) {
+            CloseProtocol("configured world list cannot be encoded for Shine V2 2006");
+            return;
+        }
+        if (SendFrame(kLoginAck.wire, std::move(payload).value())) {
+            accountId_ = result.accountId;
+            authenticatedUserId_ = legacyIdentity.accountId;
+            authenticated_ = true;
+            Log("Shine V2 2006 authentication accepted account=" + std::to_string(accountId_));
+            Log("world list sent count=" + std::to_string(liveWorlds.size()));
+        }
+        return;
+    }
+
+    LoginError error = LoginError::InvalidIDOrPassword;
+    switch (result.status) {
+        case AuthStatus::Rejected:
+            error = LoginError::InvalidIDOrPassword;
+            break;
+        case AuthStatus::Blocked:
+            error = LoginError::Blocked;
+            break;
+        case AuthStatus::LoginDisabled:
+            error = LoginError::WorldServersDownForMaintenance;
+            break;
+        case AuthStatus::BackendUnavailable:
+            error = LoginError::DatabaseError;
+            break;
+        case AuthStatus::Accepted:
+            break;
+    }
+
+    authenticated_ = false;
+    accountId_ = 0;
+    authenticatedUserId_.clear();
+    if (SendFrame(kLoginFailAck.wire, EncodeLoginError(error))) {
+        Log("Shine V2 2006 authentication rejected");
+    }
 }
 
 void Session::HandleWorldSelect(const Protocol::Frame& frame) {
