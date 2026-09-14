@@ -36,6 +36,11 @@ jobs:
           c++ -std=c++20 -I Shine/src Shine/tests/V2_2006/ZoneLoginContractTests.cpp -o /tmp/shine-v2-zone-login-test
           /tmp/shine-v2-zone-login-test
 
+      - name: Shine V2 2006 class ID contract
+        run: |
+          c++ -std=c++20 -I Shine/src Shine/tests/V2_2006/ClassIdContractTests.cpp -o /tmp/shine-v2-class-id-test
+          /tmp/shine-v2-class-id-test
+
       - name: Shine V2 2006 post-handoff completion contract
         run: |
           c++ -std=c++20 -I Shine/src -I Shine/tests Shine/tests/V2_2006/PostHandoffCompletionContractTests.cpp -o /tmp/shine-v2-post-handoff-test
