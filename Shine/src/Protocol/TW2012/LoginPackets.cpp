@@ -1,5 +1,6 @@
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/XorCipher.h"
+#include "Protocol/V2_2006/LoginPackets.h"
 
 #include <algorithm>
 #include <limits>
@@ -91,8 +92,31 @@ Result<TwLoginIdentity> ParseLoginRequest(ByteView payload) {
 }
 
 Result<LoginWorldRequest> ParseLoginWorldRequest(ByteView payload) {
+    if (payload.size() == Protocol::V2_2006::kLoginWorldPayloadSize) {
+        auto legacy = Protocol::V2_2006::ParseLoginWorldRequest(payload);
+        if (!legacy.ok()) {
+            return Result<LoginWorldRequest>::Failure(legacy.error());
+        }
+
+        LoginWorldRequest request;
+        std::copy_n(
+            legacy.value().accountId.begin(),
+            legacy.value().accountId.size(),
+            request.userId.begin());
+
+        const auto token = legacy.value().token;
+        request.validation[0] = static_cast<Byte>(token & 0xFFU);
+        request.validation[1] = static_cast<Byte>((token >> 8U) & 0xFFU);
+        request.validation[2] = static_cast<Byte>('V');
+        request.validation[3] = static_cast<Byte>('2');
+        request.validation[62] = static_cast<Byte>('V');
+        request.validation[63] = static_cast<Byte>('2');
+        return Result<LoginWorldRequest>::Success(request);
+    }
+
     if (payload.size() != kLoginWorldPayloadSize) {
-        return Result<LoginWorldRequest>::Failure("TW LOGINWORLD payload must be exactly 82 bytes");
+        return Result<LoginWorldRequest>::Failure(
+            "LOGINWORLD payload must be either Shine V2 18 bytes or TW 82 bytes");
     }
 
     LoginWorldRequest request;
