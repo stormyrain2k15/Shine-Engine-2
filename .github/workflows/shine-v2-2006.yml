@@ -21,6 +21,16 @@ jobs:
           c++ -std=c++20 -I Shine/src Shine/tests/V2_2006/LoginAckContractTests.cpp -o /tmp/shine-v2-login-ack-test
           /tmp/shine-v2-login-ack-test
 
+      - name: Shine V2 2006 world handoff contract
+        run: |
+          c++ -std=c++20 -I Shine/src \
+            Shine/tests/V2_2006/WorldHandoffContractTests.cpp \
+            Shine/src/TW2012/WorldManager/TransferRegistry.cpp \
+            Shine/src/Protocol/TW2012/LoginPackets.cpp \
+            Shine/src/Protocol/TW2012/XorCipher.cpp \
+            -o /tmp/shine-v2-world-handoff-test
+          /tmp/shine-v2-world-handoff-test
+
       - name: Install ODBC headers
         run: sudo apt-get update && sudo apt-get install -y unixodbc-dev
 
