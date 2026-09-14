@@ -47,42 +47,62 @@
 
             if (frame.opcode != kMapLoginRequest.wire) continue;
 
-            auto request = ParseMapLoginRequest(frame.payload);
-            if (!request.ok()) {
-                Log("MAP_LOGIN_REQ parse error: " + request.error() +
-                    "; no MAP_LOGIN_ACK emitted");
-                continue;
+            Protocol::TW2012::MapLoginRequest mapLogin;
+            bool legacyV2MapLogin = false;
+
+            if (frame.payload.size() == Protocol::V2_2006::kMapLoginRequestPayloadSize) {
+                auto legacyRequest = Protocol::V2_2006::ParseMapLoginRequest(frame.payload);
+                if (!legacyRequest.ok()) {
+                    Log("Shine V2 MAP_LOGIN_REQ parse error: " + legacyRequest.error() +
+                        "; no MAP_LOGIN_ACK emitted");
+                    continue;
+                }
+                mapLogin.worldManagerHandle = legacyRequest.value().worldManagerHandle;
+                mapLogin.characterId = legacyRequest.value().characterId;
+                mapLogin.characterIdText = legacyRequest.value().characterIdText;
+                legacyV2MapLogin = true;
+            } else {
+                auto request = ParseMapLoginRequest(frame.payload);
+                if (!request.ok()) {
+                    Log("MAP_LOGIN_REQ parse error: " + request.error() +
+                        "; no MAP_LOGIN_ACK emitted");
+                    continue;
+                }
+                mapLogin = request.value();
             }
 
             Log("MAP_LOGIN_REQ wldmanhandle=" +
-                std::to_string(request.value().worldManagerHandle) +
-                " charid=" + request.value().characterIdText +
+                std::to_string(mapLogin.worldManagerHandle) +
+                " charid=" + mapLogin.characterIdText +
                 " checksum_bytes=" +
-                std::to_string(request.value().checksum.size()));
+                std::to_string(mapLogin.checksum.size()));
 
-            const auto checksumRoot = std::filesystem::path(config_.shnDataRoot);
-            auto checksum = ValidateShnFileChecksums(checksumRoot, request.value().checksum);
-            if (!checksum.ok()) {
-                Log("MAP_LOGIN file check ERROR: " + checksum.error() +
-                    "; fail-closed; MAP_LOGIN_ACK not emitted");
-                connection->Close();
-                break;
+            if (legacyV2MapLogin) {
+                Log("MAP_LOGIN file check skipped for Shine V2 2006; client has no SHN checksum block");
+            } else {
+                const auto checksumRoot = std::filesystem::path(config_.shnDataRoot);
+                auto checksum = ValidateShnFileChecksums(checksumRoot, mapLogin.checksum);
+                if (!checksum.ok()) {
+                    Log("MAP_LOGIN file check ERROR: " + checksum.error() +
+                        "; fail-closed; MAP_LOGIN_ACK not emitted");
+                    connection->Close();
+                    break;
+                }
+                if (checksum.value().mismatch) {
+                    const auto& mismatch = *checksum.value().mismatch;
+                    Log("MAP_LOGIN file check MISMATCH index=" +
+                        std::to_string(mismatch.index) +
+                        " file=" + mismatch.fileName +
+                        " client=" + mismatch.expectedClientHash +
+                        " server=" + mismatch.serverHash +
+                        "; fail-closed; MAP_LOGIN_ACK not emitted");
+                    connection->Close();
+                    break;
+                }
+                Log("MAP_LOGIN file check PASS files=" + std::to_string(kCheckedShnFileCount));
             }
-            if (checksum.value().mismatch) {
-                const auto& mismatch = *checksum.value().mismatch;
-                Log("MAP_LOGIN file check MISMATCH index=" +
-                    std::to_string(mismatch.index) +
-                    " file=" + mismatch.fileName +
-                    " client=" + mismatch.expectedClientHash +
-                    " server=" + mismatch.serverHash +
-                    "; fail-closed; MAP_LOGIN_ACK not emitted");
-                connection->Close();
-                break;
-            }
-            Log("MAP_LOGIN file check PASS files=" + std::to_string(kCheckedShnFileCount));
 
             ZoneCharacterLoginKey login;
-            login.worldManagerHandle = request.value().worldManagerHandle;
-            login.characterId = request.value().characterId;
+            login.worldManagerHandle = mapLogin.worldManagerHandle;
+            login.characterId = mapLogin.characterId;
             const auto playerHandle = NextPlayerHandle();
-
