@@ -34,6 +34,7 @@ public:
 
 private:
     void HandleLogin(const Protocol::Frame& frame);
+    void HandleLegacyLogin(const Protocol::Frame& frame);
     void HandleWorldSelect(const Protocol::Frame& frame);
     void SendWorldList(std::uint16_t opcode);
     bool SendFrame(std::uint16_t opcode, ByteVector payload);
