@@ -3,9 +3,11 @@
 #include "Common/Bytes.h"
 #include "Common/Result.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace Shine::Protocol::V2_2006 {
@@ -42,6 +44,20 @@ inline std::string ReadFixedField(ByteView payload, std::size_t offset, std::siz
     identity.accountId = Detail::ReadFixedField(payload, 0, kAccountIdWidth);
     identity.password = Detail::ReadFixedField(payload, kAccountIdWidth, kPasswordWidth);
     return Result<LegacyLoginIdentity>::Success(std::move(identity));
+}
+
+[[nodiscard]] inline Result<ByteVector> EncodeLoginAckPayload(
+    std::string_view accountId,
+    ByteView worldListPayload) {
+    if (accountId.size() > kAccountIdWidth) {
+        return Result<ByteVector>::Failure(
+            "Shine V2 2006 login ACK account ID must fit in 16 bytes");
+    }
+
+    ByteVector payload(kAccountIdWidth, 0);
+    std::copy(accountId.begin(), accountId.end(), payload.begin());
+    payload.insert(payload.end(), worldListPayload.begin(), worldListPayload.end());
+    return Result<ByteVector>::Success(std::move(payload));
 }
 
 }
