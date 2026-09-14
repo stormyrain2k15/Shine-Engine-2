@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace Shine::Protocol::V2_2006 {
@@ -18,6 +19,21 @@ struct MapLoginRequest {
     std::array<Byte, kMapLoginCharacterIdSize> characterId{};
     std::string characterIdText;
 };
+
+[[nodiscard]] inline std::optional<std::uint8_t> TranslateClassIdToLegacy(
+    std::uint8_t laterClassId) {
+    if (laterClassId >= 1 && laterClassId <= 5) return laterClassId;
+    if (laterClassId >= 6 && laterClassId <= 10) {
+        return static_cast<std::uint8_t>(laterClassId + 2);
+    }
+    if (laterClassId >= 11 && laterClassId <= 15) {
+        return static_cast<std::uint8_t>(laterClassId + 4);
+    }
+    if (laterClassId >= 16 && laterClassId <= 20) {
+        return static_cast<std::uint8_t>(laterClassId + 6);
+    }
+    return std::nullopt;
+}
 
 [[nodiscard]] inline Result<MapLoginRequest> ParseMapLoginRequest(ByteView payload) {
     if (payload.size() != kMapLoginRequestPayloadSize) {
