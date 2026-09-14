@@ -1,4 +1,5 @@
 #include "Protocol/TW2012/MiscPackets.h"
+#include "Protocol/V2_2006/ZonePackets.h"
 #include "TW2012/Zone/ServerTimeState.h"
 
 #include <ctime>
