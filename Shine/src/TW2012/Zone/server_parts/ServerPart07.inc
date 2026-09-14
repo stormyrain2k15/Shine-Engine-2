@@ -46,7 +46,23 @@
                 break;
             }
 
-            const auto bootstrapFrames = BuildRetailMapLoginBootstrapFrames(base, shape);
+            auto clientShape = shape;
+            if (legacyV2MapLogin) {
+                const auto legacyClass =
+                    Protocol::V2_2006::TranslateClassIdToLegacy(shape.classId);
+                if (!legacyClass.has_value()) {
+                    Log("Shine V2 2006 has no legacy class mapping for later class=" +
+                        std::to_string(shape.classId));
+                    connection->Close();
+                    break;
+                }
+                clientShape.classId = *legacyClass;
+                Log("Shine V2 2006 class remap later=" +
+                    std::to_string(shape.classId) +
+                    " legacy=" + std::to_string(clientShape.classId));
+            }
+
+            const auto bootstrapFrames = BuildRetailMapLoginBootstrapFrames(base, clientShape);
             bool bootstrapFailed = false;
             for (const auto& bootstrapFrame : bootstrapFrames) {
                 auto encodedBootstrap = Protocol::EncodeFrame(bootstrapFrame);
