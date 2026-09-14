@@ -3,6 +3,7 @@
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
+#include "Protocol/V2_2006/LoginPackets.h"
 #include "FakeAccountRepository.h"
 #include "FakeConnection.h"
 #include "FakeWorldTransferBroker.h"
@@ -37,6 +38,17 @@ ByteVector FixedLoginPayload(const TwLoginIdentity& identity) {
     return payload;
 }
 
+ByteVector FixedLegacyLoginPayload(std::string_view accountId, std::string_view password) {
+    using namespace Shine::Protocol::V2_2006;
+    CHECK(accountId.size() <= kAccountIdWidth);
+    CHECK(password.size() <= kPasswordWidth);
+    ByteVector payload(kLoginPayloadSize, 0);
+    std::copy(accountId.begin(), accountId.end(), payload.begin());
+    std::copy(password.begin(), password.end(),
+              payload.begin() + static_cast<std::ptrdiff_t>(kAccountIdWidth));
+    return payload;
+}
+
 Login::WorldDirectory Worlds() {
     return Login::WorldDirectory({WorldEntry{0, "Sweet Alliance", WorldStatus::Empty}});
 }
@@ -57,6 +69,23 @@ int main() {
     using namespace Shine::TW2012::Tests;
 
     {
+        using namespace Shine::Protocol::V2_2006;
+        auto payload = FixedLegacyLoginPayload("crystal", "fiesta");
+        const auto parsed = ParseLoginRequest(payload);
+        CHECK(parsed.ok());
+        if (parsed.ok()) {
+            CHECK(parsed.value().accountId == "crystal");
+            CHECK(parsed.value().password == "fiesta");
+        }
+        CHECK(kLoginRequestWire == 0x0C06);
+        CHECK(kAccountIdWidth == 16);
+        CHECK(kPasswordWidth == 16);
+        CHECK(kLoginPayloadSize == 32);
+        CHECK(!ParseLoginRequest(ByteVector(31, 0)).ok());
+        CHECK(!ParseLoginRequest(ByteVector(33, 0)).ok());
+    }
+
+    {
         FakeConnection connection;
         FakeAccountRepository accounts;
         auto worlds = Worlds();
@@ -71,6 +100,65 @@ int main() {
         CHECK(seed.opcode == kSeedAck.wire);
         CHECK(seed.payload == ByteVector({0x23, 0x01}));
         CHECK(!connection.closed);
+    }
+
+    {
+        FakeConnection connection;
+        FakeAccountRepository accounts;
+        accounts.next = Login::AuthResult{Login::AuthStatus::Accepted, 42};
+        auto worlds = Worlds();
+        std::vector<std::string> logs;
+        Login::Session session(connection, accounts, worlds, 291,
+            [&](const std::string& line) { logs.push_back(line); });
+        session.OnConnected();
+
+        session.OnFrame(Frame{Shine::Protocol::V2_2006::kLoginRequestWire,
+            FixedLegacyLoginPayload("crystal", "fiesta")});
+
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 1);
+        CHECK(accounts.last.username == "crystal");
+        CHECK(accounts.last.serial == "fiesta");
+        CHECK(accounts.last.uid.empty());
+        CHECK(accounts.last.sid.empty());
+        CHECK(session.authenticated());
+        CHECK(session.accountId() == 42);
+
+        const auto loginAck = DecodeSent(connection.sent.back());
+        CHECK(loginAck.opcode == kLoginAck.wire);
+
+        std::string joined;
+        for (const auto& line : logs) joined += line + '\n';
+        CHECK(joined.find("crystal") != std::string::npos);
+        CHECK(joined.find("fiesta") == std::string::npos);
+    }
+
+    {
+        FakeConnection connection;
+        FakeAccountRepository accounts;
+        accounts.next = Login::AuthResult{Login::AuthStatus::Rejected, 0};
+        auto worlds = Worlds();
+        Login::Session session(connection, accounts, worlds, 291);
+        session.OnConnected();
+        session.OnFrame(Frame{Shine::Protocol::V2_2006::kLoginRequestWire,
+            FixedLegacyLoginPayload("crystal", "badpass")});
+        CHECK(accounts.calls == 1);
+        CHECK(!session.authenticated());
+        CHECK(!connection.closed);
+        const auto failure = DecodeSent(connection.sent.back());
+        CHECK(failure.opcode == kLoginFailAck.wire);
+        CHECK(failure.payload == EncodeLoginError(LoginError::InvalidIDOrPassword));
+    }
+
+    {
+        FakeConnection connection;
+        FakeAccountRepository accounts;
+        auto worlds = Worlds();
+        Login::Session session(connection, accounts, worlds, 291);
+        session.OnConnected();
+        session.OnFrame(Frame{Shine::Protocol::V2_2006::kLoginRequestWire, ByteVector(31, 0)});
+        CHECK(connection.closed);
+        CHECK(accounts.calls == 0);
     }
 
     {
