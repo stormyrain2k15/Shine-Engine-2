@@ -34,6 +34,8 @@ The observed login request builder emits a single frame consisting of:
 
 The higher-level UI/login path stores those credentials and then invokes the network builder. These facts are treated as evidence for the V2 protocol module, not generalized to later client generations.
 
+This 2006 client generation does **not** perform the later SHN integrity/checksum login-stage used by TW2012. V2_2006 must not implement, require, or inherit SHN parity/checksum validation as a prerequisite for login, world transfer, or zone entry unless direct 2006 binary evidence proves some separate file-validation behavior.
+
 ## Isolation strategy
 
 All V2-specific protocol and service code lives in dedicated generation-specific paths and namespaces, for example:
@@ -44,7 +46,7 @@ All V2-specific protocol and service code lives in dedicated generation-specific
 - `Shine/src/V2_2006/Zone/`
 - `Shine/config/v2-2006-*.example.toml`
 
-TW2012 packet definitions, opcodes, field widths, and state machines must not be imported into V2_2006 unless a component is demonstrably generation-neutral.
+TW2012 packet definitions, opcodes, field widths, file-validation stages, and state machines must not be imported into V2_2006 unless a component is demonstrably generation-neutral.
 
 Reusable neutral components may include socket abstractions, byte containers, logging, configuration plumbing, SQL connection infrastructure, and other transport helpers whose wire semantics are not TW-specific.
 
@@ -61,11 +63,12 @@ The V2 login service owns the 2006 account handshake and packet dispatcher.
 Initial implementation sequence:
 
 1. Accept the retail client connection.
-2. Reproduce any seed/version/handshake traffic required before the login click can succeed.
-3. Parse native `0x0C06` as exactly `ID[16] + Password[16]`.
-4. Authenticate against a deliberately simple local account source suitable for the nostalgia environment.
-5. Emit the exact success/failure response expected by the 2006 client.
-6. Continue into world-list/world-select traffic as demanded by the client oracle.
+2. Reproduce only the seed/version/handshake traffic actually required by the 2006 client before the login click can succeed.
+3. Do not add any TW2012-style SHN integrity/checksum stage.
+4. Parse native `0x0C06` as exactly `ID[16] + Password[16]`.
+5. Authenticate against a deliberately simple local account source suitable for the nostalgia environment.
+6. Emit the exact success/failure response expected by the 2006 client.
+7. Continue into world-list/world-select traffic as demanded by the client oracle.
 
 Unknown opcodes are recorded with direction, raw frame bytes, and current state rather than guessed.
 
@@ -118,7 +121,7 @@ For every unknown boundary:
 5. Implement the corresponding server state transition.
 6. Validate with the retail 2006 client before moving to the next boundary.
 
-No opcode is assigned from naming similarity alone.
+No opcode is assigned from naming similarity alone. No TW2012-only prerequisite, including SHN file validation, may be introduced without 2006 evidence.
 
 ## Error handling and observability
 
@@ -144,6 +147,7 @@ Required tests include:
 
 - fixed-width V2 login request parsing
 - rejection of malformed login payload sizes
+- proof that V2 login does not require a TW2012 SHN/checksum stage
 - account success/failure state transitions
 - world-list/world-select codec tests as contracts become known
 - character-select/login codec tests as contracts become known
@@ -156,7 +160,7 @@ A final acceptance run uses the actual September 2006 client.
 The feature is successful when all of the following are true:
 
 1. `Shine Online V2 (2006)` can be started independently of TW2012.
-2. The unmodified 2006 client reaches its native login screen and successfully authenticates to the V2 server.
+2. The unmodified 2006 client reaches its native login screen and successfully authenticates to the V2 server with no SHN integrity/checksum prerequisite.
 3. The client can select the local world.
 4. The client can select a character.
 5. The character enters a valid map/zone.
