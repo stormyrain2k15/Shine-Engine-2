@@ -38,7 +38,7 @@ jobs:
 
       - name: Shine V2 2006 post-handoff completion contract
         run: |
-          c++ -std=c++20 -I Shine/src Shine/tests/V2_2006/PostHandoffCompletionContractTests.cpp -o /tmp/shine-v2-post-handoff-test
+          c++ -std=c++20 -I Shine/src -I Shine/tests Shine/tests/V2_2006/PostHandoffCompletionContractTests.cpp -o /tmp/shine-v2-post-handoff-test
           /tmp/shine-v2-post-handoff-test
 
       - name: Install ODBC headers
