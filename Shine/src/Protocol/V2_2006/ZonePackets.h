@@ -2,12 +2,14 @@
 
 #include "Common/Bytes.h"
 #include "Common/Result.h"
+#include "Protocol/Frame.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Shine::Protocol::V2_2006 {
 
@@ -57,6 +59,15 @@ struct MapLoginRequest {
         reinterpret_cast<const char*>(request.characterId.data()), length);
 
     return Result<MapLoginRequest>::Success(std::move(request));
+}
+
+// September 2006 does not use the TW2012 character-state fanout immediately
+// before NC_MAP_LOGIN_ACK. Static analysis of the 2006 client shows its
+// 0x1038..0x103E handlers consume older character-keyed layouts, and the later
+// TW2012 0x1047+ bootstrap commands are outside that dispatcher. Keep this
+// generation boundary clean until native 2006 bootstrap packets are proven.
+[[nodiscard]] inline std::vector<Frame> BuildPreMapLoginBootstrapFrames() {
+    return {};
 }
 
 }
