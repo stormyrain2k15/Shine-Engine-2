@@ -62,12 +62,14 @@
                     " legacy=" + std::to_string(clientShape.classId));
             }
 
-            const auto bootstrapFrames = BuildRetailMapLoginBootstrapFrames(base, clientShape);
+            const auto bootstrapFrames = legacyV2MapLogin
+                ? Protocol::V2_2006::BuildPreMapLoginBootstrapFrames()
+                : BuildRetailMapLoginBootstrapFrames(base, clientShape);
             bool bootstrapFailed = false;
             for (const auto& bootstrapFrame : bootstrapFrames) {
                 auto encodedBootstrap = Protocol::EncodeFrame(bootstrapFrame);
                 if (!encodedBootstrap.ok()) {
-                    Log("retail pre-1802 bootstrap frame encode failed: " +
+                    Log("pre-1802 bootstrap frame encode failed: " +
                         encodedBootstrap.error());
                     connection->Close();
                     bootstrapFailed = true;
@@ -77,13 +79,15 @@
                 Log(FormatServerTransmitTrace(bootstrapFrame, encodedBootstrap.value()));
                 connection->Send(encodedBootstrap.value());
                 if (!connection->IsOpen()) {
-                    Log("retail pre-1802 bootstrap send failed");
+                    Log("pre-1802 bootstrap send failed");
                     bootstrapFailed = true;
                     break;
                 }
             }
             if (bootstrapFailed) break;
-            Log("SERVER TX retail pre-1802 bootstrap frames=" +
+            Log(std::string("SERVER TX ") +
+                (legacyV2MapLogin ? "Shine V2 2006" : "retail") +
+                " pre-1802 bootstrap frames=" +
                 std::to_string(bootstrapFrames.size()) + "; next=0x1802");
 
             const auto worldDataRoot = ResolveWorldDataRoot(config_);
