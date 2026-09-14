@@ -1,6 +1,6 @@
             Log("WMS 0x104B NC_CHAR_REGISTNUMBER_REQ player=" +
                 std::to_string(playerHandle) +
-                " route_reg=4294967295 charid=" + request.value().characterIdText +
+                " route_reg=4294967295 charid=" + mapLogin.characterIdText +
                 " via persistent retail WMS fanout");
             auto transfer =
                 worldManagerBootstrap_->BeginCharacterTransfer(playerHandle, login);
