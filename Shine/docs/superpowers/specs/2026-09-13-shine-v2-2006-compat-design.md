@@ -2,171 +2,107 @@
 
 ## Goal
 
-Add a strictly isolated compatibility path for the September 2006 Shine Online client so it can authenticate, select a world and character, enter a zone, and walk around for a short nostalgia session without changing the working TW2012 implementation.
+Let the unmodified September 2006 Shine Online client authenticate against the existing emulator, then reuse the emulator's already-working world, character, zone, NPC, map, and movement path so Crystal can log in and walk around the old client for a nostalgia session.
 
-The retail 2006 client is the acceptance oracle. Existing TW2012 code is reference material only where behavior is genuinely generation-neutral.
+The retail 2006 client is the acceptance oracle. This is a login-compatibility change, not a second emulator stack.
 
-## Scope
+## Proven protocol delta
 
-This work targets the minimum faithful path required to reach an explorable world:
-
-1. Client connection and initial handshake.
-2. V2 account login using the native 2006 request shape.
-3. World list and world selection.
-4. Character list and character login.
-5. Zone/map handoff.
-6. Minimal player spawn and movement loop sufficient for walking around.
-
-It does not attempt to recreate the full 2006 production service set, economy, combat, quests, guilds, anti-cheat, billing, or content-authoring toolchain.
-
-## Known protocol evidence
-
-The current binary oracle is the uploaded 32-bit VC7.1-era client built 2006-09-14 with the embedded PDB path:
+The uploaded 32-bit VC7.1-era client built 2006-09-14 contains the original PDB breadcrumb:
 
 `D:\ProjectG\Client\ShMain\Release\ShMain.pdb`
 
-The observed login request builder emits a single frame consisting of:
+Its native login request builder sends:
 
 - wire opcode `0x0C06`
 - account ID: fixed 16 bytes
 - password: fixed 16 bytes
-- login payload: 32 bytes
+- payload size: 32 bytes
 
-The higher-level UI/login path stores those credentials and then invokes the network builder. These facts are treated as evidence for the V2 protocol module, not generalized to later client generations.
+The current TW2012 login path instead uses wire opcode `0x0C3D` and a 100-byte launcher identity block.
 
-This 2006 client generation does **not** perform the later SHN integrity/checksum login-stage used by TW2012. V2_2006 must not implement, require, or inherit SHN parity/checksum validation as a prerequisite for login, world transfer, or zone entry unless direct 2006 binary evidence proves some separate file-validation behavior.
+The 2006 client dispatch table confirms that the post-authentication USER lane already matches the emulator's existing contracts:
 
-## Isolation strategy
+- `0x0C09` login fail ACK
+- `0x0C0A` login success/world-list ACK
+- `0x0C0B` world-select request
+- `0x0C0C` world-select ACK
+- `0x0C1B` world-status request
+- `0x0C1C` world-status ACK
 
-All V2-specific protocol and service code lives in dedicated generation-specific paths and namespaces, for example:
+Therefore the compatibility boundary is immediately before authentication. Once the server accepts `0x0C06`, the existing downstream world/character/zone implementation is reused unchanged unless direct runtime evidence proves another client-generation difference.
 
-- `Shine/src/Protocol/V2_2006/`
-- `Shine/src/V2_2006/Login/`
-- `Shine/src/V2_2006/WorldManager/`
-- `Shine/src/V2_2006/Zone/`
-- `Shine/config/v2-2006-*.example.toml`
+## No SHN stage
 
-TW2012 packet definitions, opcodes, field widths, file-validation stages, and state machines must not be imported into V2_2006 unless a component is demonstrably generation-neutral.
+This 2006 client does not perform the later TW2012 SHN integrity/checksum login stage.
 
-Reusable neutral components may include socket abstractions, byte containers, logging, configuration plumbing, SQL connection infrastructure, and other transport helpers whose wire semantics are not TW-specific.
+The V2 compatibility path must not require SHN parity, SHN checksums, or TW2012 Zone file-validation before login, world selection, character selection, or zone entry.
+
+## Architecture
+
+Do not add separate V2 WorldManager, Character, Zone, NPC, map, or movement services.
+
+Add a small V2_2006 login protocol adapter beside the existing login code:
+
+- `Shine/src/Protocol/V2_2006/LoginPackets.h/.cpp` owns only the old `0x0C06` request contract.
+- The login session recognizes both the existing TW2012 request and the 2006 request while keeping their parsing separate.
+- The old request is converted into the account-repository authentication input required by the existing server.
+- Successful authentication enters the same authenticated state and uses the same existing world-list encoder, world-select flow, WorldManager transfer, character service, Zone, NPC, map, and movement systems.
+
+No auto-detection beyond the opcode is required: `0x0C06` selects the V2 parser and `0x0C3D` selects the TW2012 parser.
+
+## Authentication
+
+The V2 parser must:
+
+1. Accept only opcode `0x0C06`.
+2. Require exactly 32 payload bytes.
+3. Read bytes `0..15` as the fixed-width account ID.
+4. Read bytes `16..31` as the fixed-width password.
+5. Trim only trailing NUL padding; do not reinterpret the credential bytes using TW2012 launcher-field rules.
+6. Never print the password in diagnostics.
+7. Call the existing account authentication repository through a narrow legacy-login input/adapter instead of fabricating TW2012 serial/UID/SID fields in protocol code.
+
+On success, the existing `0x0C0A` world-list response is used. On failure, the existing `0x0C09` login-failure response is used.
+
+## Startup handshake
+
+The 2006 binary shows the same USER startup family used by the current login server, including the existing `0x0C01` request / `0x0C03` allowed-ACK boundary that triggers the old client to send its login request.
+
+Do not add TW2012-only XTrap or launcher stages as mandatory prerequisites for V2. If the client emits an optional legacy request already handled safely by the current session, acknowledge it without changing the downstream state model.
 
 ## Runtime/profile entry
 
-Add a dedicated runnable profile named `Shine Online V2 (2006)` so this generation is explicit rather than auto-detected.
+A dedicated profile or launch option named `Shine Online V2 (2006)` may be added for convenience, but it must launch the same emulator services. Its purpose is configuration clarity, not service duplication.
 
-The profile supplies its own ports and service configuration and starts only the V2 compatibility services required for the nostalgia path. TW2012 profiles remain unchanged.
-
-## Login architecture
-
-The V2 login service owns the 2006 account handshake and packet dispatcher.
-
-Initial implementation sequence:
-
-1. Accept the retail client connection.
-2. Reproduce only the seed/version/handshake traffic actually required by the 2006 client before the login click can succeed.
-3. Do not add any TW2012-style SHN integrity/checksum stage.
-4. Parse native `0x0C06` as exactly `ID[16] + Password[16]`.
-5. Authenticate against a deliberately simple local account source suitable for the nostalgia environment.
-6. Emit the exact success/failure response expected by the 2006 client.
-7. Continue into world-list/world-select traffic as demanded by the client oracle.
-
-Unknown opcodes are recorded with direction, raw frame bytes, and current state rather than guessed.
-
-## World and character flow
-
-World selection and character selection are implemented by tracing the retail client outward from the confirmed login path.
-
-Each newly established packet contract must record:
-
-- wire opcode
-- direction
-- exact payload size or framing rule
-- fixed-width fields
-- state precondition
-- expected response
-- source of evidence
-
-A single local world and a single usable character are sufficient for the first milestone. The server may synthesize a minimal roster if that is simpler than recreating legacy database procedures, provided the client-visible packet format remains faithful.
-
-## Zone and movement milestone
-
-The first zone implementation needs only enough state to let the selected avatar appear and move.
-
-Minimum responsibilities:
-
-- complete world-to-zone transfer
-- accept the client's zone login packet
-- send required map/session initialization
-- spawn the player
-- accept movement updates
-- echo/broadcast the authoritative position state required by the client
-- keep the session alive without protocol errors
-
-No combat or NPC simulation is required for the first success milestone.
-
-## Client modification policy
-
-Do not patch the 2006 executable by default.
-
-Server-side compatibility is preferred because the purpose is to preserve the client Crystal remembers. Client patching is allowed only if external infrastructure that no longer exists makes an unmodified login impossible, and any such patch must be minimal, documented, reversible, and isolated from protocol reconstruction.
-
-## Evidence-driven workflow
-
-For every unknown boundary:
-
-1. Inspect client strings, references, packet builders, dispatch tables, or PDB-derived source names.
-2. Compare against other proven Shine/Fiesta lineage only as supporting evidence.
-3. Capture the native packet contract.
-4. Write a focused codec/test for that contract.
-5. Implement the corresponding server state transition.
-6. Validate with the retail 2006 client before moving to the next boundary.
-
-No opcode is assigned from naming similarity alone. No TW2012-only prerequisite, including SHN file validation, may be introduced without 2006 evidence.
-
-## Error handling and observability
-
-The V2 services should log compact evidence useful for reverse engineering:
-
-- connection/session identifier
-- current protocol state
-- direction
-- opcode
-- frame/payload length
-- parse result
-- transition result
-
-Credential values must not be printed in ordinary logs.
-
-Unexpected packets should fail locally to the V2 session and never affect TW2012 services.
+The profile should differ only where the old client requires a different login endpoint or launch configuration.
 
 ## Testing
 
-Protocol work follows focused tests before implementation where practical.
+Add focused tests for the compatibility boundary:
 
-Required tests include:
+- parse a valid `0x0C06` payload into 16-byte ID/password fields
+- reject payloads other than exactly 32 bytes
+- verify trailing NUL padding is trimmed correctly
+- verify accepted V2 credentials enter the same authenticated/world-list state as accepted TW2012 credentials
+- verify rejected V2 credentials emit the existing login-failure ACK
+- verify V2 login does not require SHN validation
+- run all existing TW2012 tests unchanged
 
-- fixed-width V2 login request parsing
-- rejection of malformed login payload sizes
-- proof that V2 login does not require a TW2012 SHN/checksum stage
-- account success/failure state transitions
-- world-list/world-select codec tests as contracts become known
-- character-select/login codec tests as contracts become known
-- zone-login and movement codec tests as contracts become known
-
-A final acceptance run uses the actual September 2006 client.
+Do not duplicate character, Zone, NPC, or movement tests for V2 unless runtime evidence exposes a real protocol difference after login.
 
 ## Acceptance criteria
 
-The feature is successful when all of the following are true:
+The change is successful when:
 
-1. `Shine Online V2 (2006)` can be started independently of TW2012.
-2. The unmodified 2006 client reaches its native login screen and successfully authenticates to the V2 server with no SHN integrity/checksum prerequisite.
-3. The client can select the local world.
-4. The client can select a character.
-5. The character enters a valid map/zone.
-6. Crystal can move the character around for a normal nostalgia session without immediate disconnects or protocol errors.
-7. Existing TW2012 tests and runtime behavior remain unchanged.
+1. Existing TW2012 behavior and tests remain unchanged.
+2. The unmodified 2006 client completes its startup handshake and sends `0x0C06`.
+3. The server accepts a valid 16-byte-ID/16-byte-password login.
+4. The client receives the existing world list and can select the existing local world.
+5. The existing emulator carries the session through character selection and Zone entry.
+6. Existing NPCs, maps, and movement are visible/usable through the 2006 client without a second V2 implementation.
+7. Crystal can enter the world and walk around normally.
 
 ## Branching
 
-Development is isolated on `shine-v2-2006`. `main` is not modified until the V2 path is independently validated and intentionally integrated.
+Development remains isolated on `shine-v2-2006`. `main` is not modified until this compatibility path is validated intentionally.
