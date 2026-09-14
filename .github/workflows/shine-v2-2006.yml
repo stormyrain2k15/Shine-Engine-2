@@ -48,6 +48,7 @@ jobs:
             Shine/src/TW2012/WorldManager/CharacterLoginBridge.cpp \
             Shine/src/Protocol/TW2012/CharacterLoginPackets.cpp \
             Shine/src/Protocol/TW2012/AvatarPackets.cpp \
+            Shine/src/Protocol/TW2012/S2SPackets.cpp \
             -o /tmp/shine-v2-post-handoff-bridge-test
           /tmp/shine-v2-post-handoff-bridge-test
 
