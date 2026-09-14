@@ -50,6 +50,7 @@ private:
     std::uint16_t clientHandle_{};
     bool connected_{false};
     bool authenticated_{false};
+    bool legacyV2Client_{false};
     bool closed_{false};
     std::uint32_t accountId_{};
     std::string authenticatedUserId_;
