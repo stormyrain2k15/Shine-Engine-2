@@ -135,6 +135,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
             accountId_ = result.accountId;
             authenticatedUserId_ = identity.username;
             authenticated_ = true;
+            legacyV2Client_ = false;
             Log("authentication accepted account=" + std::to_string(accountId_));
             Log("world list sent count=" + std::to_string(liveWorlds.size()));
         }
@@ -160,6 +161,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
     }
 
     authenticated_ = false;
+    legacyV2Client_ = false;
     accountId_ = 0;
     authenticatedUserId_.clear();
     if (SendFrame(kLoginFailAck.wire, EncodeLoginError(error))) Log("authentication rejected");
@@ -201,6 +203,7 @@ void Session::HandleLegacyLogin(const Protocol::Frame& frame) {
             accountId_ = result.accountId;
             authenticatedUserId_ = legacyIdentity.accountId;
             authenticated_ = true;
+            legacyV2Client_ = true;
             Log("Shine V2 2006 authentication accepted account=" + std::to_string(accountId_));
             Log("Shine V2 2006 world list sent count=" + std::to_string(liveWorlds.size()));
         }
@@ -226,6 +229,7 @@ void Session::HandleLegacyLogin(const Protocol::Frame& frame) {
     }
 
     authenticated_ = false;
+    legacyV2Client_ = false;
     accountId_ = 0;
     authenticatedUserId_.clear();
     if (SendFrame(kLoginFailAck.wire, EncodeLoginError(error))) {
@@ -278,12 +282,28 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
 
 void Session::SendWorldList(std::uint16_t opcode) {
     const auto liveWorlds = worlds_.snapshot();
-    auto payload = EncodeWorldListPayload(liveWorlds);
-    if (!payload.ok()) {
+    auto worldList = EncodeWorldListPayload(liveWorlds);
+    if (!worldList.ok()) {
         CloseProtocol("configured TW2012 world list cannot be encoded");
         return;
     }
-    if (SendFrame(opcode, std::move(payload).value())) Log("world status sent");
+
+    if (legacyV2Client_) {
+        const auto& worldListPayload = worldList.value();
+        auto legacyPayload = Protocol::V2_2006::EncodeLoginAckPayload(
+            authenticatedUserId_,
+            ByteView(worldListPayload.data(), worldListPayload.size()));
+        if (!legacyPayload.ok()) {
+            CloseProtocol("Shine V2 2006 world status cannot be encoded");
+            return;
+        }
+        if (SendFrame(opcode, std::move(legacyPayload).value())) {
+            Log("Shine V2 2006 world status sent");
+        }
+        return;
+    }
+
+    if (SendFrame(opcode, std::move(worldList).value())) Log("world status sent");
 }
 
 bool Session::SendFrame(std::uint16_t opcode, ByteVector payload) {
