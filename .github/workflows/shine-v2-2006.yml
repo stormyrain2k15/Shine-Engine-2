@@ -31,6 +31,11 @@ jobs:
             -o /tmp/shine-v2-world-handoff-test
           /tmp/shine-v2-world-handoff-test
 
+      - name: Shine V2 2006 zone login contract
+        run: |
+          c++ -std=c++20 -I Shine/src Shine/tests/V2_2006/ZoneLoginContractTests.cpp -o /tmp/shine-v2-zone-login-test
+          /tmp/shine-v2-zone-login-test
+
       - name: Install ODBC headers
         run: sudo apt-get update && sudo apt-get install -y unixodbc-dev
 
