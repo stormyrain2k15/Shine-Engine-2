@@ -12,6 +12,14 @@ bool TransferRegistry::Matches(
            stored.validation == request.validation;
 }
 
+bool TransferRegistry::MatchesLegacy(
+    const WillLoginRequest& stored,
+    const std::array<Byte, 16>& userId,
+    std::uint16_t token) noexcept {
+    if (FoldTransferValidation(stored.validation) != token) return false;
+    return std::equal(userId.begin(), userId.end(), stored.userId.begin());
+}
+
 bool TransferRegistry::Add(const WillLoginRequest& request) {
     if (request.userNo == 0) return false;
     const auto slot = FoldTransferValidation(request.validation);
@@ -41,6 +49,20 @@ std::optional<std::uint32_t> TransferRegistry::Consume(
     std::lock_guard lock(mutex_);
     auto& stored = transfers_[slot];
     if (!stored || !Matches(*stored, request)) return std::nullopt;
+
+    const auto userNo = stored->userNo;
+    stored.reset();
+    return userNo;
+}
+
+std::optional<std::uint32_t> TransferRegistry::ConsumeLegacy(
+    const std::array<Byte, 16>& userId,
+    std::uint16_t token) {
+    if (token >= kWorldTransferSlotCount) return std::nullopt;
+
+    std::lock_guard lock(mutex_);
+    auto& stored = transfers_[token];
+    if (!stored || !MatchesLegacy(*stored, userId, token)) return std::nullopt;
 
     const auto userNo = stored->userNo;
     stored.reset();
