@@ -58,6 +58,8 @@ jobs:
           Copy-Item Shine/out/ci-windows/Release/ShineTw2012ZoneOracleProxy.exe Shine/out/oracle-package/
           Copy-Item Shine/config/tw2012-login.example.toml Shine/out/oracle-package/tw2012-login.toml
           Copy-Item Shine/config/tw2012-worldmanager.example.toml Shine/out/oracle-package/tw2012-worldmanager.toml
+          Copy-Item Shine/config/bk2006-worldmanager.example.toml Shine/out/oracle-package/bk2006-worldmanager.toml
+          Copy-Item Shine/config/shine2005-worldmanager.example.toml Shine/out/oracle-package/shine2005-worldmanager.toml
           Copy-Item Shine/config/tw2012-character.example.toml Shine/out/oracle-package/tw2012-character.toml
           Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/oracle-package/tw2012-gamelog.toml
           Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/oracle-package/tw2012-zone.toml
