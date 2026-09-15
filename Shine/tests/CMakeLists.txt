@@ -180,3 +180,5 @@ shine_add_test(TW2012ZoneOwnershipCatalogTests TW2012/ZoneOwnershipCatalogTests.
 shine_add_test(TW2012ZoneContentCatalogTests TW2012/ZoneContentCatalogTests.cpp ShineTW2012Data)
 shine_add_test(TW2012NpcInteractionStateTests TW2012/NpcInteractionStateTests.cpp ShineTW2012ZoneCore)
 shine_add_test(TW2012NpcMerchantMenuTests TW2012/NpcMerchantMenuTests.cpp ShineTW2012ZoneCore)
+
+shine_add_test(TAW2009PacketContractTests TAW2009/PacketContractTests.cpp)
