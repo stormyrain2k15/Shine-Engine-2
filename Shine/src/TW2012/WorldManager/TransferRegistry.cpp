@@ -12,6 +12,15 @@ bool TransferRegistry::Matches(
            stored.validation == request.validation;
 }
 
+bool TransferRegistry::MatchesBK2006(
+    const WillLoginRequest& stored,
+    const Protocol::BK2006::LoginWorldRequest& request) noexcept {
+    if (FoldTransferValidation(stored.validation) != request.transferSlot) return false;
+    if (stored.userId[16] != 0 || stored.userId[17] != 0) return false;
+    return std::equal(
+        request.userId.begin(), request.userId.end(), stored.userId.begin());
+}
+
 bool TransferRegistry::Add(const WillLoginRequest& request) {
     if (request.userNo == 0) return false;
     const auto slot = FoldTransferValidation(request.validation);
@@ -41,6 +50,19 @@ std::optional<std::uint32_t> TransferRegistry::Consume(
     std::lock_guard lock(mutex_);
     auto& stored = transfers_[slot];
     if (!stored || !Matches(*stored, request)) return std::nullopt;
+
+    const auto userNo = stored->userNo;
+    stored.reset();
+    return userNo;
+}
+
+std::optional<std::uint32_t> TransferRegistry::ConsumeBK2006(
+    const Protocol::BK2006::LoginWorldRequest& request) {
+    if (request.transferSlot >= kWorldTransferSlotCount) return std::nullopt;
+
+    std::lock_guard lock(mutex_);
+    auto& stored = transfers_[request.transferSlot];
+    if (!stored || !MatchesBK2006(*stored, request)) return std::nullopt;
 
     const auto userNo = stored->userNo;
     stored.reset();
