@@ -1,5 +1,6 @@
 #include "TW2012/WorldManager/Server.h"
 
+#include "Protocol/BK2006/AvatarPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
@@ -330,7 +331,7 @@ void Server::ServeZoneService(
                         std::to_string(routed.value().route.playerHandle) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber) +
                         " charid=" + CharacterIdText(key.value().characterId) +
-                        " wldmanhandle=" + std::to_string(key.value().worldManagerHandle));
+                        " wldmanhandle=" + std::to_string(routed.value().route.playerHandle));
                     continue;
                 }
                 log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
@@ -515,16 +516,31 @@ void Server::ServePlayer(
                 }
 
                 authenticatedRosterPayload = rosterPayload.value();
+                ByteVector clientRosterPayload = rosterPayload.value();
+                if (config_.clientProfile == ClientProfile::BrightKingdom2006) {
+                    auto converted = Protocol::BK2006::ConvertAvatarListFromTW2012(clientRosterPayload);
+                    if (!converted.ok()) {
+                        Log("BK2006 LOGINWORLD_ACK roster conversion failed: " + converted.error());
+                        connection->Close();
+                        break;
+                    }
+                    clientRosterPayload = std::move(converted).value();
+                    Log("BK2006 LOGINWORLD_ACK roster converted internal_bytes=" +
+                        std::to_string(rosterPayload.value().size()) +
+                        " client_bytes=" + std::to_string(clientRosterPayload.size()));
+                }
+
                 if (!sendFrame(Protocol::Frame{
                         kLoginWorldAck.wire,
-                        rosterPayload.value()})) {
+                        std::move(clientRosterPayload)})) {
                     connection->Close();
                     break;
                 }
                 Log("LOGINWORLD_ACK sent session_handle=" +
                     std::to_string(rosterInfo.value().sessionHandle) +
                     " avatars=" + std::to_string(rosterInfo.value().avatarCount) +
-                    " source=CharacterService");
+                    " source=CharacterService client_profile=" +
+                    ClientProfileName(config_.clientProfile));
                 continue;
             }
 
