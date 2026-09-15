@@ -9,7 +9,7 @@
 
 int main() {
     using namespace Shine;
-    using namespace Shine::Protocol::TW2012;
+    using namespace Shine::Protocol::TW2012012;
 
     const ByteVector stormy{
         0x00,
@@ -145,7 +145,6 @@ int main() {
     bkAvatar.loginZone = "Eld";
     bkAvatar.x = 0x433E;
     bkAvatar.y = 0x3485;
-    bkAvatar.loginDate = 0x63DD45CA;
 
     std::vector<AvatarInformation> bkSource{bkAvatar};
     auto twForBk = EncodeAvatarList(1, bkSource);
