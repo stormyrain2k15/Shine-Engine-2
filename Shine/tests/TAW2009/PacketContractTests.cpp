@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 #include "Protocol/TAW2009/AvatarPackets.h"
 #include "Protocol/TAW2009/LoginPackets.h"
+#include "Protocol/TAW2009/ZonePackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/ZonePackets.h"
 
@@ -22,9 +23,9 @@ int main() {
     static_assert(TAW::kLoginWorldAckWire == 0x0C14);
     static_assert(TW::kCharacterLoginRequest.wire == 0x1001);
     static_assert(TW::kCharacterLoginAck.wire == 0x1003);
-    static_assert(TW::kMapLoginRequest.wire == 0x1801);
-    static_assert(TW::kMapLoginAck.wire == 0x1802);
-    static_assert(TW::kMapLoginComplete.wire == 0x1803);
+    static_assert(TAW::kMapLoginRequestWire == 0x1801);
+    static_assert(TAW::kMapLoginAckWire == 0x1802);
+    static_assert(TAW::kMapLoginCompleteWire == 0x1803);
 
     CHECK(TAW::kLoginUserIdWidth == 18);
     CHECK(TAW::kLoginPasswordWidth == 16);
@@ -33,9 +34,11 @@ int main() {
     CHECK(TAW::kWorldSelectAckPayloadSize == 21);
     CHECK(TAW::kAvatarRecordSize == 0x75);
     CHECK(TAW::kMaximumAvatarCount == 4);
-    CHECK(TW::kMapLoginChecksumOffset == 18);
-    CHECK(TW::kMapLoginAckPayloadSize == 238);
-    CHECK(TW::kMapLoginCompletePayloadSize == 32);
+    CHECK(TAW::kMapLoginRequestPayloadSize == 18);
+    CHECK(TAW::kMapLoginAckPayloadSize == 238);
+    CHECK(TAW::kMapLoginCompletePayloadSize == 32);
+    CHECK(TW::kMapLoginChecksumOffset == TAW::kMapLoginRequestPayloadSize);
+    CHECK(TW::kMapLoginAckPayloadSize == TAW::kMapLoginAckPayloadSize);
 
     ByteVector login(TAW::kLoginPayloadSize, 0);
     const std::string user = "test-account";
