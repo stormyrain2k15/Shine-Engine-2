@@ -331,7 +331,7 @@ void Server::ServeZoneService(
                         std::to_string(routed.value().route.playerHandle) +
                         " route_reg=" + std::to_string(routed.value().route.registrationNumber) +
                         " charid=" + CharacterIdText(key.value().characterId) +
-                        " wldmanhandle=" + std::to_string(routed.value().route.playerHandle));
+                        " wldmanhandle=" + std::to_string(key.value().worldManagerHandle));
                     continue;
                 }
                 log("NC_CHAR_ZONE_CHARDATA_REQ accepted account=" +
