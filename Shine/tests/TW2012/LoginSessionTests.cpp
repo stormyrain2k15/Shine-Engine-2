@@ -197,6 +197,46 @@ int main() {
         auto worlds = Worlds();
         std::vector<std::string> logs;
         Login::Session session(connection, accounts, worlds, 291,
+            [&](const std::string& line) { logs.push_back(line); }, &transfers, 0x1234);
+        session.OnConnected();
+        session.OnFrame(Frame{0x0C04, Shine2005LoginPayload("test", "shine-secret")});
+        CHECK(session.authenticated());
+
+        session.OnFrame(Frame{0x0C09, ByteVector{0}});
+
+        CHECK(!connection.closed);
+        CHECK(transfers.findCalls == 1);
+        CHECK(transfers.prepareCalls == 1);
+        CHECK(transfers.lastWorldId == 0);
+        CHECK(transfers.lastAccountId == 6);
+
+        const auto ack = DecodeSent(connection.sent.back());
+        CHECK(ack.opcode == 0x0C0A);
+        CHECK(ack.payload.size() == 21);
+        if (ack.payload.size() == 21) {
+            CHECK(ack.payload[0] == static_cast<Byte>(WorldStatus::Low));
+            const std::string host = "127.0.0.1";
+            CHECK(std::equal(host.begin(), host.end(), ack.payload.begin() + 1));
+            CHECK(ack.payload[17] == 0x96);
+            CHECK(ack.payload[18] == 0x23);
+            CHECK(ack.payload[19] == 0x34);
+            CHECK(ack.payload[20] == 0x12);
+        }
+        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
+            return line == "Shine 2005 world selected id=0 transfer=127.0.0.1:9110 handle=4660";
+        }));
+    }
+
+    {
+        FakeConnection connection;
+        FakeAccountRepository accounts;
+        accounts.next = Login::AuthResult{Login::AuthStatus::Accepted, 6};
+        FakeWorldTransferBroker transfers;
+        transfers.endpoint = Login::WorldEndpoint{
+            0, WorldStatus::Low, "127.0.0.1", 9110};
+        auto worlds = Worlds();
+        std::vector<std::string> logs;
+        Login::Session session(connection, accounts, worlds, 291,
             [&](const std::string& line) { logs.push_back(line); }, &transfers);
         session.OnConnected();
         session.OnFrame(Frame{kTwLoginRequest.wire,
