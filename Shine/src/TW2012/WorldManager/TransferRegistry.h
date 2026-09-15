@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Protocol/Shine2005/LoginPackets.h"
 #include "Protocol/TW2012/LoginPackets.h"
 
 #include <array>
@@ -17,6 +18,8 @@ public:
         const Protocol::TW2012::LoginWorldRequest& request) const;
     [[nodiscard]] std::optional<std::uint32_t> Consume(
         const Protocol::TW2012::LoginWorldRequest& request);
+    [[nodiscard]] std::optional<std::uint32_t> Consume(
+        const Protocol::Shine2005::LoginWorldRequest& request);
     [[nodiscard]] std::size_t size() const;
 
 private:
@@ -26,6 +29,9 @@ private:
     static bool MatchesBK2006Compact(
         const Protocol::TW2012::WillLoginRequest& stored,
         const Protocol::TW2012::LoginWorldRequest& request) noexcept;
+    static bool MatchesShine2005(
+        const Protocol::TW2012::WillLoginRequest& stored,
+        const Protocol::Shine2005::LoginWorldRequest& request) noexcept;
 
     mutable std::mutex mutex_;
     bool bk2006CompactEnabled_{};
