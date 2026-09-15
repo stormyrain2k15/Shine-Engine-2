@@ -1,0 +1,16 @@
+login_address = "127.0.0.1"
+login_world_port = 9017
+login_s2s_port = 9015
+world_id = 0
+status = 6
+player_bind_address = "127.0.0.1"
+player_host = "127.0.0.1"
+player_port = 9110
+character_host = "127.0.0.1"
+character_port = 9100
+zone_host = "127.0.0.1"
+zone_port = 9120
+zone_service_bind_address = "127.0.0.1"
+zone_service_port = 9115
+client_profile = "taw2009"
+diagnostic_suppress_gametime_ack = 0
