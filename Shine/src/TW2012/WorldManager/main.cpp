@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-worldmanager.toml");
 
-        std::cerr << "[tw2012-wm-build] RWM-BK2006-LOGINWORLD-SLOT\n" << std::flush;
+        std::cerr << "[tw2012-wm-build] RWM-BK2006-OPTION-GATE\n" << std::flush;
         std::cerr << "[tw2012-wm-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::WorldManager::LoadConfig(configPath);
         if (!loaded.ok()) {
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
                   << "  handoff identity: per-player WM handle propagated through Character and Zone\n"
                   << "  registration identity: userReg=accountId, charReg=charNo (retail runtime contract)\n"
                   << "  client handoff bootstrap: 0x1003 -> 0x7032 -> 0x7033 -> 0x7034\n"
-                  << "  client post-handoff replies: 0x7004->0x7005, 0x700C->0x700D, 0x7C06->0x7C07\n"
+                  << "  client post-handoff replies: 0x7002->0x7003, 0x7004->0x7005, 0x700A->0x700B, 0x700C->0x700D, 0x700E->0x700F, 0x7C06->0x7C07\n"
                   << "  roster source: Character Service\n"
                   << "  create source: Character Service\n"
                   << "  diagnostic suppress GAMETIME_ACK: "
