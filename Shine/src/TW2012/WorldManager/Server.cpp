@@ -2,6 +2,7 @@
 
 #include "Protocol/BK2006/AvatarPackets.h"
 #include "Protocol/FrameCodec.h"
+#include "Protocol/Shine2005/LoginPackets.h"
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
@@ -15,6 +16,7 @@
 #include "Protocol/TW2012/ZoneS2SPackets.h"
 #include "TW2012/WorldManager/AvatarCreateBridge.h"
 #include "TW2012/WorldManager/CharacterLoginBridge.h"
+#include "TW2012/WorldManager/ClientProfileBridge.h"
 
 #include <array>
 #include <ctime>
@@ -478,24 +480,37 @@ void Server::ServePlayer(
                        << " payload=" << std::dec << frame.payload.size();
             Log(opcodeText.str());
 
-            if (frame.opcode == kLoginWorldRequest.wire) {
-                auto parsed = ParseLoginWorldRequest(frame.payload);
-                if (!parsed.ok()) {
-                    Log("malformed LOGINWORLD_REQ payload");
-                    connection->Close();
-                    break;
+            if (IsLoginWorldRequest(config_.clientProfile, frame.opcode)) {
+                std::optional<std::uint32_t> accountId;
+                if (config_.clientProfile == ClientProfile::Shine2005) {
+                    auto parsed = Protocol::Shine2005::ParseLoginWorldRequest(frame.payload);
+                    if (!parsed.ok()) {
+                        Log("malformed Shine2005 LOGINWORLD_REQ payload");
+                        connection->Close();
+                        break;
+                    }
+                    accountId = transfers_.Consume(parsed.value());
+                } else {
+                    auto parsed = ParseLoginWorldRequest(frame.payload);
+                    if (!parsed.ok()) {
+                        Log("malformed LOGINWORLD_REQ payload");
+                        connection->Close();
+                        break;
+                    }
+                    accountId = transfers_.Consume(parsed.value());
                 }
 
-                const auto accountId = transfers_.Consume(parsed.value());
                 if (!accountId) {
-                    Log("LOGINWORLD_REQ transfer GUID rejected");
+                    Log("LOGINWORLD_REQ transfer rejected client_profile=" +
+                        std::string(ClientProfileName(config_.clientProfile)));
                     connection->Close();
                     break;
                 }
 
                 authenticatedAccountId = *accountId;
                 Log("player transfer verified account=" + std::to_string(*accountId) +
-                    " wldmanhandle=" + std::to_string(worldManagerHandle));
+                    " wldmanhandle=" + std::to_string(worldManagerHandle) +
+                    " client_profile=" + ClientProfileName(config_.clientProfile));
 
                 auto rosterPayload = characterService_.List(
                     worldManagerHandle,
@@ -516,22 +531,23 @@ void Server::ServePlayer(
                 }
 
                 authenticatedRosterPayload = rosterPayload.value();
-                ByteVector clientRosterPayload = rosterPayload.value();
-                if (config_.clientProfile == ClientProfile::BrightKingdom2006) {
-                    auto converted = Protocol::BK2006::ConvertAvatarListFromTW2012(clientRosterPayload);
-                    if (!converted.ok()) {
-                        Log("BK2006 LOGINWORLD_ACK roster conversion failed: " + converted.error());
-                        connection->Close();
-                        break;
-                    }
-                    clientRosterPayload = std::move(converted).value();
-                    Log("BK2006 LOGINWORLD_ACK roster converted internal_bytes=" +
+                auto clientRoster = AdaptRosterForClient(config_.clientProfile, rosterPayload.value());
+                if (!clientRoster.ok()) {
+                    Log(std::string(ClientProfileName(config_.clientProfile)) +
+                        " LOGINWORLD_ACK roster conversion failed: " + clientRoster.error());
+                    connection->Close();
+                    break;
+                }
+                ByteVector clientRosterPayload = std::move(clientRoster).value();
+                if (config_.clientProfile != ClientProfile::TW2012) {
+                    Log(std::string(ClientProfileName(config_.clientProfile)) +
+                        " LOGINWORLD_ACK roster converted internal_bytes=" +
                         std::to_string(rosterPayload.value().size()) +
                         " client_bytes=" + std::to_string(clientRosterPayload.size()));
                 }
 
                 if (!sendFrame(Protocol::Frame{
-                        kLoginWorldAck.wire,
+                        LoginWorldAckOpcode(config_.clientProfile),
                         std::move(clientRosterPayload)})) {
                     connection->Close();
                     break;
