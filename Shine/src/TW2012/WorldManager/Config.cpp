@@ -32,6 +32,16 @@ Result<unsigned> ParseUnsigned(std::string_view text) {
 }
 }
 
+const char* ClientProfileName(ClientProfile profile) noexcept {
+    switch (profile) {
+    case ClientProfile::TW2012:
+        return "tw2012";
+    case ClientProfile::BrightKingdom2006:
+        return "bk2006";
+    }
+    return "unknown";
+}
+
 Result<Config> LoadConfig(const std::filesystem::path& path) {
     std::ifstream input(path);
     if (!input) {
@@ -106,6 +116,16 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) return Result<Config>::Failure("invalid zone_service_port");
             config.zoneServicePort = static_cast<std::uint16_t>(parsed.value());
+        } else if (key == "client_profile") {
+            auto parsed = ParseString(value);
+            if (!parsed.ok()) return Result<Config>::Failure("invalid client_profile");
+            if (parsed.value() == "tw2012") {
+                config.clientProfile = ClientProfile::TW2012;
+            } else if (parsed.value() == "bk2006") {
+                config.clientProfile = ClientProfile::BrightKingdom2006;
+            } else {
+                return Result<Config>::Failure("invalid client_profile: expected tw2012 or bk2006");
+            }
         } else if (key == "diagnostic_suppress_gametime_ack") {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() > 1U) return Result<Config>::Failure("invalid diagnostic_suppress_gametime_ack");
