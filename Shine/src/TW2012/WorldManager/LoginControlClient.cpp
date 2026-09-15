@@ -55,7 +55,10 @@ LoginControlClient::LoginControlClient(
     const Config& config,
     TransferRegistry& transfers,
     DiagnosticSink diagnostics)
-    : config_(config), transfers_(transfers), diagnostics_(std::move(diagnostics)) {}
+    : config_(config), transfers_(transfers), diagnostics_(std::move(diagnostics)) {
+    transfers_.SetBK2006CompactEnabled(
+        config_.clientProfile == ClientProfile::BrightKingdom2006);
+}
 
 void LoginControlClient::Run() {
     std::thread([this]() { RunRegistration(); }).detach();
