@@ -2,6 +2,7 @@
 
 #include "Protocol/BK2006/LoginPackets.h"
 #include "Protocol/FrameCodec.h"
+#include "Protocol/Shine2005/LoginPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
@@ -64,9 +65,14 @@ void Session::OnTransportBytesReceived(std::size_t bytes) {
 void Session::OnFrame(const Protocol::Frame& frame) {
     if (closed_) return;
 
+    const bool isShine2005Login =
+        !authenticated_ &&
+        frame.opcode == Protocol::Shine2005::kLoginRequestWire &&
+        frame.payload.size() == Protocol::Shine2005::kLoginPayloadSize;
     const bool isLoginRequest =
         frame.opcode == kTwLoginRequest.wire ||
-        frame.opcode == Protocol::BK2006::kLoginRequestWire;
+        frame.opcode == Protocol::BK2006::kLoginRequestWire ||
+        isShine2005Login;
 
     Log(FormatClientRequestTrace(frame));
     Log(FormatClientPayloadTrace(frame, isLoginRequest));
@@ -80,6 +86,10 @@ void Session::OnFrame(const Protocol::Frame& frame) {
         if (SendFrame(kVersionAllowedAck.wire, EncodeAllowed(true))) Log("version accepted");
         return;
     }
+    if (isShine2005Login) {
+        HandleLogin(frame);
+        return;
+    }
     if (frame.opcode == kXTrapRequest.wire) {
         if (SendFrame(kXTrapAck.wire, EncodeAllowed(true))) Log("XTrap request acknowledged");
         return;
@@ -88,7 +98,9 @@ void Session::OnFrame(const Protocol::Frame& frame) {
         HandleLogin(frame);
         return;
     }
-    if (frame.opcode == kWorldSelectRequest.wire) {
+    if (frame.opcode == kWorldSelectRequest.wire ||
+        (clientGeneration_ == ClientGeneration::Shine2005 &&
+         frame.opcode == Protocol::Shine2005::kWorldSelectRequestWire)) {
         HandleWorldSelect(frame);
         return;
     }
@@ -106,12 +118,24 @@ void Session::OnFrame(const Protocol::Frame& frame) {
 void Session::HandleLogin(const Protocol::Frame& frame) {
     TwLoginIdentity identity;
 
-    if (frame.opcode == Protocol::BK2006::kLoginRequestWire) {
+    if (frame.opcode == Protocol::Shine2005::kLoginRequestWire &&
+        frame.payload.size() == Protocol::Shine2005::kLoginPayloadSize) {
+        auto parsed = Protocol::Shine2005::ParseLoginRequest(frame.payload);
+        if (!parsed.ok()) {
+            CloseProtocol("malformed Shine 2005 login payload");
+            return;
+        }
+        clientGeneration_ = ClientGeneration::Shine2005;
+        identity.username = parsed.value().username;
+        identity.serial = parsed.value().password;
+        Log("Shine 2005 login request user=" + identity.username);
+    } else if (frame.opcode == Protocol::BK2006::kLoginRequestWire) {
         auto parsed = Protocol::BK2006::ParseLoginRequest(frame.payload);
         if (!parsed.ok()) {
             CloseProtocol("malformed Shine V2 2006 login payload");
             return;
         }
+        clientGeneration_ = ClientGeneration::BrightKingdom2006;
         identity.username = parsed.value().username;
         identity.serial = parsed.value().password;
         Log("Shine V2 2006 login request user=" + identity.username);
@@ -121,6 +145,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
             CloseProtocol("malformed TW2012 login payload");
             return;
         }
+        clientGeneration_ = ClientGeneration::TW2012;
         identity = parsed.value();
         Log("TW2012 login request user=" + identity.username);
     }
@@ -137,10 +162,13 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
         const auto liveWorlds = worlds_.snapshot();
         auto payload = EncodeWorldListPayload(liveWorlds);
         if (!payload.ok()) {
-            CloseProtocol("configured TW2012 world list cannot be encoded");
+            CloseProtocol("configured world list cannot be encoded");
             return;
         }
-        if (SendFrame(kLoginAck.wire, std::move(payload).value())) {
+        const auto ackOpcode = clientGeneration_ == ClientGeneration::Shine2005
+            ? Protocol::Shine2005::kLoginAckWire
+            : kLoginAck.wire;
+        if (SendFrame(ackOpcode, std::move(payload).value())) {
             accountId_ = result.accountId;
             authenticatedUserId_ = identity.username;
             authenticated_ = true;
@@ -171,7 +199,10 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
     authenticated_ = false;
     accountId_ = 0;
     authenticatedUserId_.clear();
-    if (SendFrame(kLoginFailAck.wire, EncodeLoginError(error))) Log("authentication rejected");
+    const auto failureOpcode = clientGeneration_ == ClientGeneration::Shine2005
+        ? Protocol::Shine2005::kLoginFailAckWire
+        : kLoginFailAck.wire;
+    if (SendFrame(failureOpcode, EncodeLoginError(error))) Log("authentication rejected");
 }
 
 void Session::HandleWorldSelect(const Protocol::Frame& frame) {
@@ -180,7 +211,7 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         return;
     }
     if (frame.payload.size() != 1) {
-        CloseProtocol("malformed TW2012 world selection payload");
+        CloseProtocol("malformed world selection payload");
         return;
     }
     if (transfers_ == nullptr) {
@@ -202,6 +233,24 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         authenticatedUserId_);
     if (!validation || validation->size() != kWillLoginValidationWidth) {
         CloseProtocol("failed to prepare native world transfer");
+        return;
+    }
+
+    if (clientGeneration_ == ClientGeneration::Shine2005) {
+        auto payload = Protocol::Shine2005::EncodeWorldSelectAck(
+            static_cast<Byte>(endpoint->status),
+            endpoint->host,
+            endpoint->playerPort,
+            clientHandle_);
+        if (!payload.ok()) {
+            CloseProtocol("Shine 2005 world endpoint cannot be encoded");
+            return;
+        }
+        if (SendFrame(Protocol::Shine2005::kWorldSelectAckWire, std::move(payload).value())) {
+            Log("Shine 2005 world selected id=" + std::to_string(worldId) +
+                " transfer=" + endpoint->host + ':' + std::to_string(endpoint->playerPort) +
+                " handle=" + std::to_string(clientHandle_));
+        }
         return;
     }
 
