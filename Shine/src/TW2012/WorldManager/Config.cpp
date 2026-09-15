@@ -106,6 +106,12 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() == 0 || parsed.value() > 65535U) return Result<Config>::Failure("invalid zone_service_port");
             config.zoneServicePort = static_cast<std::uint16_t>(parsed.value());
+        } else if (key == "client_roster_profile") {
+            if (!setString(config.clientRosterProfile) ||
+                (config.clientRosterProfile != "tw2012" &&
+                 config.clientRosterProfile != "bk2006")) {
+                return Result<Config>::Failure("invalid client_roster_profile");
+            }
         } else if (key == "diagnostic_suppress_gametime_ack") {
             auto parsed = parseNumber();
             if (!parsed.ok() || parsed.value() > 1U) return Result<Config>::Failure("invalid diagnostic_suppress_gametime_ack");
