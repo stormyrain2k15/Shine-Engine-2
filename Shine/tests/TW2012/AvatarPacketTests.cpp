@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "Protocol/BrightKingdom2006/AvatarPackets.h"
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 
@@ -127,6 +128,60 @@ int main() {
 
     std::vector<AvatarInformation> tooMany(6, avatar);
     CHECK(!EncodeAvatarList(0, tooMany).ok());
+
+    // Bright Kingdom (May 2006) keeps a separate 119-byte avatar layout.
+    AvatarInformation bkAvatar;
+    bkAvatar.charNo = 26;
+    bkAvatar.name = "aqua2";
+    bkAvatar.level = 120;
+    bkAvatar.slot = 1;
+    bkAvatar.map = "Eld";
+    bkAvatar.race = 3;
+    bkAvatar.classId = 19;
+    bkAvatar.gender = 0;
+    bkAvatar.hair = 0;
+    bkAvatar.hairColor = 0;
+    bkAvatar.face = 1;
+    bkAvatar.loginZone = "Eld";
+    bkAvatar.x = 0x433E;
+    bkAvatar.y = 0x3485;
+    bkAvatar.loginDate = 0x63DD45CA;
+
+    std::vector<AvatarInformation> bkSource{bkAvatar};
+    auto twForBk = EncodeAvatarList(1, bkSource);
+    CHECK(twForBk.ok());
+    if (twForBk.ok()) {
+        auto bk = Shine::Protocol::BrightKingdom2006::TranslateAvatarListFromTW2012(twForBk.value());
+        CHECK(bk.ok());
+        if (bk.ok()) {
+            const auto& payload = bk.value();
+            CHECK(payload.size() == 122);
+            CHECK(payload[0] == 0x01);
+            CHECK(payload[1] == 0x00);
+            CHECK(payload[2] == 0x01);
+            const auto* record = payload.data() + 3;
+            CHECK(record[0x16] == 1);
+            CHECK(record[0x28] == 0x4F);
+            CHECK(record[0x29] == 0x00);
+            CHECK(record[0x2A] == 0x00);
+            CHECK(record[0x2B] == 0x01);
+            CHECK(record[0x5B] == 0xFF);
+            CHECK(record[0x5C] == 0xFF);
+            CHECK(record[0x5D] == 0xFF);
+            CHECK(record[0x5E] == 0xFF);
+            CHECK(record[0x5F] == 'E');
+            CHECK(record[0x60] == 'l');
+            CHECK(record[0x61] == 'd');
+            CHECK(record[0x73] == 0xCA);
+            CHECK(record[0x74] == 0x45);
+            CHECK(record[0x75] == 0xDD);
+            CHECK(record[0x76] == 0x63);
+        }
+
+        auto malformed = twForBk.value();
+        malformed.pop_back();
+        CHECK(!Shine::Protocol::BrightKingdom2006::TranslateAvatarListFromTW2012(malformed).ok());
+    }
 
     return FinishTests("TW2012AvatarPacketTests");
 }
