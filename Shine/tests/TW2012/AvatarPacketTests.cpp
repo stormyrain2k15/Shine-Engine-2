@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "Protocol/BK2006/AvatarPackets.h"
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 
@@ -103,6 +104,29 @@ int main() {
         CHECK(payload[28] == 0x00);
         CHECK(payload[29] == 0x00);
         CHECK(payload[47] == 0x41);
+
+        auto bk = Shine::Protocol::BK2006::ConvertAvatarListFromTW2012(payload);
+        CHECK(bk.ok());
+        if (bk.ok()) {
+            const auto& bkPayload = bk.value();
+            CHECK(bkPayload.size() == 122);
+            CHECK(bkPayload[0] == 0x00);
+            CHECK(bkPayload[1] == 0x00);
+            CHECK(bkPayload[2] == 0x01);
+            CHECK(bkPayload[3 + 0x14] == 0x01);
+            CHECK(bkPayload[3 + 0x15] == 0x00);
+            CHECK(bkPayload[3 + 0x16] == 0x00);
+            CHECK(bkPayload[3 + 0x17] == 'R');
+            CHECK(bkPayload[3 + 0x18] == 'o');
+            CHECK(bkPayload[3 + 0x19] == 'u');
+            CHECK(bkPayload[3 + 0x28] == 0x41);
+            CHECK(bkPayload[3 + 0x29] == 0x00);
+            CHECK(bkPayload[3 + 0x2A] == 0x00);
+            CHECK(bkPayload[3 + 0x2B] == 0x01);
+            CHECK(bkPayload[3 + 0x5F] == 'R');
+            CHECK(bkPayload[3 + 0x60] == 'o');
+            CHECK(bkPayload[3 + 0x61] == 'u');
+        }
     }
 
     // Existing roster characters may have an advanced/non-creation class.
@@ -124,6 +148,22 @@ int main() {
     auto invalidCreateClass = stormy;
     invalidCreateClass[17] = static_cast<Byte>((1U & 0x03U) | (2U << 2U));
     CHECK(!ParseAvatarCreateRequest(invalidCreateClass).ok());
+
+    std::vector<AvatarInformation> fiveAvatars(5, avatar);
+    auto fiveAvatarList = EncodeAvatarList(0, fiveAvatars);
+    CHECK(fiveAvatarList.ok());
+    if (fiveAvatarList.ok()) {
+        CHECK(!Shine::Protocol::BK2006::ConvertAvatarListFromTW2012(fiveAvatarList.value()).ok());
+    }
+
+    AvatarInformation longName = avatar;
+    longName.name = "12345678901234567";
+    std::vector<AvatarInformation> longNameRoster{longName};
+    auto longNameList = EncodeAvatarList(0, longNameRoster);
+    CHECK(longNameList.ok());
+    if (longNameList.ok()) {
+        CHECK(!Shine::Protocol::BK2006::ConvertAvatarListFromTW2012(longNameList.value()).ok());
+    }
 
     std::vector<AvatarInformation> tooMany(6, avatar);
     CHECK(!EncodeAvatarList(0, tooMany).ok());
