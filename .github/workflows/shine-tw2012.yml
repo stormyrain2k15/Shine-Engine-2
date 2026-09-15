@@ -75,6 +75,8 @@ jobs:
           Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-worldmanager.ps1 Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-worldmanager.cmd Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-shine2005-worldmanager.ps1 Shine/out/oracle-package/
+          Copy-Item Shine/tools/start-shine2005-worldmanager.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/oracle-package/
           Copy-Item Shine/tools/start-tw2012-gamelog.ps1 Shine/out/oracle-package/
