@@ -124,6 +124,22 @@ int main() {
             "00289b611e0000611e7f0000007f000000c000611e02000000000000003d08003550645b6e00000000080000007f000000fdffffff900600967f00000050645b6eb8fb381e000000003d080035c000611e580600003d0800005afeffffa853611e0000611e0a00000001000000000100016304000070a6611e0000611e7f00000070a6611e78a6611e00000000a853611e7f000000fc01000000000000010000002800011e7002611eff0700003d08003500000000630400007002611e77a6611e7f00000000000000fcfc381e70b50e77f29f9cc2feffffff98fc381e1c710b774c060000580600000000000068fc381e309b611e0000611ec0fc0101a853611ec000611e3d08003597060000200000000000750f0000ab00fc0100007002611e200000004b001b00f0fc381e44b37b18e8fc381e5f650b775300000020000000bca7750f0000ab00feffffffd4fc381e080000004c0600000200000078a6611e30000000d007fc0064000000442d966e30000000309b611e709d781830b37b18000000002cc04300"));
     }
 
+    const std::array<std::pair<std::uint16_t, std::uint16_t>, 3> bkOptionGatePairs{{
+        {0x7002, 0x7003},
+        {0x700A, 0x700B},
+        {0x700E, 0x700F},
+    }};
+    for (const auto& [request, ack] : bkOptionGatePairs) {
+        const auto reply = BuildRetailPostHandoffResponse(request, {});
+        CHECK(reply.ok());
+        CHECK(reply.ok() && reply.value().has_value());
+        if (reply.ok() && reply.value()) {
+            CHECK(reply.value()->opcode == ack);
+            CHECK(reply.value()->payload == ByteVector({0x00}));
+        }
+        CHECK(!BuildRetailPostHandoffResponse(request, ByteVector{0x01}).ok());
+    }
+
     const auto auxReply = BuildRetailPostHandoffResponse(0x7C06, {});
     CHECK(auxReply.ok());
     CHECK(auxReply.ok() && auxReply.value().has_value());
