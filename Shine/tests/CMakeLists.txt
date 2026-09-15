@@ -181,4 +181,10 @@ shine_add_test(TW2012ZoneContentCatalogTests TW2012/ZoneContentCatalogTests.cpp 
 shine_add_test(TW2012NpcInteractionStateTests TW2012/NpcInteractionStateTests.cpp ShineTW2012ZoneCore)
 shine_add_test(TW2012NpcMerchantMenuTests TW2012/NpcMerchantMenuTests.cpp ShineTW2012ZoneCore)
 
-shine_add_test(TAW2009PacketContractTests TAW2009/PacketContractTests.cpp)
+shine_add_test(
+    TAW2009PacketContractTests
+    TAW2009/PacketContractTests.cpp
+    ShineProtocol
+    ShineTW2012LoginCore
+    ShineTW2012WorldCore
+)
