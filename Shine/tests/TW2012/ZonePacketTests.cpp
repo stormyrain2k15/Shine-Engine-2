@@ -95,6 +95,21 @@ int main() {
         CHECK(parsedMapLogin.value().checksum[959] == static_cast<Byte>('5'));
     }
 
+    ByteVector legacyMapLogin(kMapLoginChecksumOffset, 0x00);
+    legacyMapLogin[0] = 0x01;
+    const std::string legacyCharacterId = "aqua2";
+    for (std::size_t i = 0; i < legacyCharacterId.size(); ++i) {
+        legacyMapLogin[kMapLoginCharacterIdOffset + i] =
+            static_cast<Byte>(legacyCharacterId[i]);
+    }
+    auto parsedLegacyMapLogin = ParseMapLoginRequest(legacyMapLogin);
+    CHECK(parsedLegacyMapLogin.ok());
+    if (parsedLegacyMapLogin.ok()) {
+        CHECK(parsedLegacyMapLogin.value().worldManagerHandle == 1);
+        CHECK(parsedLegacyMapLogin.value().characterIdText == "aqua2");
+        CHECK(parsedLegacyMapLogin.value().checksum.empty());
+    }
+
     ByteVector shortMapLogin(kMapLoginRequestPayloadSize - 1U, 0x00);
     CHECK(!ParseMapLoginRequest(shortMapLogin).ok());
 
