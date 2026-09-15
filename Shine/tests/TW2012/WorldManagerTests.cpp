@@ -43,6 +43,21 @@ int main() {
               "SERVER TX opcode=0x080E payload=3 raw=05-0E-08-14-19-11");
     }
 
+    const Shine::ByteVector bkLoginWorldPayload{
+        't','e','s','t',0,0,0,0,0,0,0,0,0,0,0,0,0x01,0x00};
+    const auto bkLoginWorld = ParseLoginWorldRequest(bkLoginWorldPayload);
+    CHECK(bkLoginWorld.ok());
+    if (bkLoginWorld.ok()) {
+        CHECK(bkLoginWorld.value().wireForm == LoginWorldWireForm::BK2006CompactSlot);
+        CHECK(bkLoginWorld.value().userId[0] == 't');
+        CHECK(bkLoginWorld.value().userId[3] == 't');
+        CHECK(bkLoginWorld.value().userId[16] == 0);
+        CHECK(bkLoginWorld.value().userId[17] == 0);
+        CHECK(bkLoginWorld.value().transferSlot == 1);
+    }
+    CHECK(!ParseLoginWorldRequest(Shine::ByteVector(17, 0)).ok());
+    CHECK(!ParseLoginWorldRequest(Shine::ByteVector(19, 0)).ok());
+
     Shine::TW2012::Login::WorldDirectory directory({Shine::Protocol::TW2012::WorldEntry{
         0, "Sweet Alliance", Shine::Protocol::TW2012::WorldStatus::Empty}});
     auto offline = directory.snapshot();
@@ -206,6 +221,7 @@ int main() {
         .validation = validation,
     };
     const LoginWorldRequest loginWorld{
+        .wireForm = LoginWorldWireForm::TW2012FullValidation,
         .userId = transfer.userId,
         .validation = transfer.validation,
     };
@@ -222,6 +238,28 @@ int main() {
     CHECK(transfers.size() == 0);
     CHECK(!transfers.Consume(loginWorld).has_value());
 
+    TransferRegistry bkTransfers;
+    CHECK(bkLoginWorld.ok());
+    if (bkLoginWorld.ok()) {
+        CHECK(bkTransfers.Add(transfer));
+        CHECK(!bkTransfers.Consume(bkLoginWorld.value()).has_value());
+        CHECK(bkTransfers.size() == 1);
+        bkTransfers.SetBK2006CompactEnabled(true);
+
+        auto wrongBkUser = bkLoginWorld.value();
+        wrongBkUser.userId[0] = 'X';
+        CHECK(!bkTransfers.Consume(wrongBkUser).has_value());
+        CHECK(bkTransfers.size() == 1);
+
+        auto wrongBkSlot = bkLoginWorld.value();
+        wrongBkSlot.transferSlot = 2;
+        CHECK(!bkTransfers.Consume(wrongBkSlot).has_value());
+        CHECK(bkTransfers.size() == 1);
+
+        CHECK(bkTransfers.Consume(bkLoginWorld.value()).value_or(0) == 6);
+        CHECK(bkTransfers.size() == 0);
+    }
+
     std::uint32_t secondState = 123;
     const auto replacementValidation = GenerateTransferValidation(1, secondState);
     const WillLoginRequest replacement{
@@ -235,6 +273,7 @@ int main() {
     CHECK(transfers.Add(replacement));
     CHECK(transfers.size() == 1);
     const LoginWorldRequest replacementLogin{
+        .wireForm = LoginWorldWireForm::TW2012FullValidation,
         .userId = replacement.userId,
         .validation = replacement.validation,
     };
