@@ -1,5 +1,6 @@
 #include "TestSupport.h"
 #include "Protocol/FrameCodec.h"
+#include "Protocol/Shine2005/LoginPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/MiscPackets.h"
@@ -57,6 +58,19 @@ int main() {
     }
     CHECK(!ParseLoginWorldRequest(Shine::ByteVector(17, 0)).ok());
     CHECK(!ParseLoginWorldRequest(Shine::ByteVector(19, 0)).ok());
+
+    const Shine::ByteVector shineLoginWorldPayload{
+        't','e','s','t',0,0,0,0,0,0,0,0,0,0,0,0,0x07,0x00};
+    const auto shineLoginWorld =
+        Shine::Protocol::Shine2005::ParseLoginWorldRequest(shineLoginWorldPayload);
+    CHECK(shineLoginWorld.ok());
+    if (shineLoginWorld.ok()) {
+        CHECK(shineLoginWorld.value().userId[0] == 't');
+        CHECK(shineLoginWorld.value().userId[3] == 't');
+        CHECK(shineLoginWorld.value().clientHandle == 7);
+    }
+    CHECK(!Shine::Protocol::Shine2005::ParseLoginWorldRequest(Shine::ByteVector(17, 0)).ok());
+    CHECK(!Shine::Protocol::Shine2005::ParseLoginWorldRequest(Shine::ByteVector(19, 0)).ok());
 
     Shine::TW2012::Login::WorldDirectory directory({Shine::Protocol::TW2012::WorldEntry{
         0, "Sweet Alliance", Shine::Protocol::TW2012::WorldStatus::Empty}});
@@ -269,6 +283,25 @@ int main() {
 
         CHECK(bkTransfers.Consume(bkLoginWorld.value()).value_or(0) == 6);
         CHECK(bkTransfers.size() == 0);
+    }
+
+    TransferRegistry shineTransfers;
+    CHECK(shineLoginWorld.ok());
+    if (shineLoginWorld.ok()) {
+        CHECK(shineTransfers.Add(transfer));
+
+        auto wrongShineUser = shineLoginWorld.value();
+        wrongShineUser.userId[0] = 'X';
+        CHECK(!shineTransfers.Consume(wrongShineUser).has_value());
+        CHECK(shineTransfers.size() == 1);
+
+        auto wrongShineHandle = shineLoginWorld.value();
+        wrongShineHandle.clientHandle = 8;
+        CHECK(!shineTransfers.Consume(wrongShineHandle).has_value());
+        CHECK(shineTransfers.size() == 1);
+
+        CHECK(shineTransfers.Consume(shineLoginWorld.value()).value_or(0) == 6);
+        CHECK(shineTransfers.size() == 0);
     }
 
     std::uint32_t secondState = 123;
