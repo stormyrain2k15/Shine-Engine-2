@@ -33,6 +33,13 @@ public:
     [[nodiscard]] std::uint16_t clientHandle() const noexcept { return clientHandle_; }
 
 private:
+    enum class ClientGeneration {
+        Unknown,
+        TW2012,
+        BrightKingdom2006,
+        Shine2005,
+    };
+
     void HandleLogin(const Protocol::Frame& frame);
     void HandleWorldSelect(const Protocol::Frame& frame);
     void SendWorldList(std::uint16_t opcode);
@@ -47,6 +54,7 @@ private:
     DiagnosticSink diagnostics_;
     IWorldTransferBroker* transfers_{};
     std::uint16_t clientHandle_{};
+    ClientGeneration clientGeneration_{ClientGeneration::Unknown};
     bool connected_{false};
     bool authenticated_{false};
     bool closed_{false};
