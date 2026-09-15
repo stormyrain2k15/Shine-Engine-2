@@ -12,4 +12,5 @@ zone_host = "127.0.0.1"
 zone_port = 9120
 zone_service_bind_address = "127.0.0.1"
 zone_service_port = 9115
+client_profile = "tw2012"
 diagnostic_suppress_gametime_ack = 0
