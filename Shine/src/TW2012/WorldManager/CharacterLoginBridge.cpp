@@ -81,6 +81,28 @@ Result<std::optional<Protocol::Frame>> BuildRetailPostHandoffResponse(
         return Result<std::optional<Protocol::Frame>>::Success(std::nullopt);
     };
 
+    if (requestOpcode == kCharacterOptionShortcutDataRequest.wire ||
+        requestOpcode == kCharacterOptionGameRequest.wire ||
+        requestOpcode == kCharacterOptionKeyMappingRequest.wire) {
+        auto validated = requireEmpty();
+        if (!validated.ok()) return validated;
+
+        // The base-engine option gate waits for all five GET replies. Older
+        // Bright Kingdom response handlers set their readiness flag first and
+        // accept status byte 0 as "no persisted data". Historical runtime
+        // captures also show these three ACKs as a single zero byte.
+        const auto responseOpcode =
+            requestOpcode == kCharacterOptionShortcutDataRequest.wire
+                ? kCharacterOptionShortcutDataAck.wire
+                : requestOpcode == kCharacterOptionGameRequest.wire
+                    ? kCharacterOptionGameAck.wire
+                    : kCharacterOptionKeyMappingAck.wire;
+        return Result<std::optional<Protocol::Frame>>::Success(Protocol::Frame{
+            responseOpcode,
+            ByteVector{0x00},
+        });
+    }
+
     if (requestOpcode == kCharacterOptionShortcutSizeRequest.wire) {
         auto validated = requireEmpty();
         if (!validated.ok()) return validated;
