@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - shine/taw2009-profile
     paths:
       - 'Shine/**'
       - '.github/workflows/shine-tw2012.yml'
