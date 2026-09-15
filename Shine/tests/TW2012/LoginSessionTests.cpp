@@ -37,6 +37,16 @@ ByteVector FixedLoginPayload(const TwLoginIdentity& identity) {
     return payload;
 }
 
+ByteVector BrightKingdomLoginPayload(const std::string& username, const std::string& password) {
+    constexpr std::size_t kFieldWidth = 16;
+    ByteVector payload(kFieldWidth * 2, 0);
+    CHECK(username.size() <= kFieldWidth);
+    CHECK(password.size() <= kFieldWidth);
+    std::copy(username.begin(), username.end(), payload.begin());
+    std::copy(password.begin(), password.end(), payload.begin() + kFieldWidth);
+    return payload;
+}
+
 Login::WorldDirectory Worlds() {
     return Login::WorldDirectory({WorldEntry{0, "Sweet Alliance", WorldStatus::Empty}});
 }
@@ -107,6 +117,33 @@ int main() {
         expected.insert(expected.end(), kWorldNameWidth - name.size(), 0);
         expected.push_back(static_cast<Byte>(WorldStatus::Offline));
         CHECK(loginAck.payload == expected);
+    }
+
+    {
+        FakeConnection connection;
+        FakeAccountRepository accounts;
+        accounts.next = Login::AuthResult{Login::AuthStatus::Accepted, 3};
+        auto worlds = Worlds();
+        std::vector<std::string> logs;
+        Login::Session session(connection, accounts, worlds, 291,
+            [&](const std::string& line) { logs.push_back(line); });
+        session.OnConnected();
+
+        session.OnFrame(Frame{0x0C06, BrightKingdomLoginPayload("test", "bright-secret")});
+
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 1);
+        CHECK(accounts.last.username == "test");
+        CHECK(accounts.last.serial == "test");
+        CHECK(session.authenticated());
+        CHECK(session.accountId() == 3);
+        const auto loginAck = DecodeSent(connection.sent.back());
+        CHECK(loginAck.opcode == kLoginAck.wire);
+
+        std::string joined;
+        for (const auto& line : logs) joined += line + '\n';
+        CHECK(joined.find("Shine V2 2006 login request user=test") != std::string::npos);
+        CHECK(joined.find("bright-secret") == std::string::npos);
     }
 
     {
