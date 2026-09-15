@@ -10,6 +10,7 @@ namespace Shine::TW2012::WorldManager {
 
 enum class ClientProfile {
     TW2012,
+    TAW2009,
     BrightKingdom2006,
     Shine2005,
 };
