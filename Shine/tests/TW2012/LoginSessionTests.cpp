@@ -47,6 +47,16 @@ ByteVector BrightKingdomLoginPayload(const std::string& username, const std::str
     return payload;
 }
 
+ByteVector Shine2005LoginPayload(const std::string& username, const std::string& password) {
+    constexpr std::size_t kFieldWidth = 16;
+    ByteVector payload(kFieldWidth * 2, 0);
+    CHECK(username.size() <= kFieldWidth);
+    CHECK(password.size() <= kFieldWidth);
+    std::copy(username.begin(), username.end(), payload.begin());
+    std::copy(password.begin(), password.end(), payload.begin() + kFieldWidth);
+    return payload;
+}
+
 Login::WorldDirectory Worlds() {
     return Login::WorldDirectory({WorldEntry{0, "Sweet Alliance", WorldStatus::Empty}});
 }
@@ -144,6 +154,37 @@ int main() {
         for (const auto& line : logs) joined += line + '\n';
         CHECK(joined.find("Shine V2 2006 login request user=test") != std::string::npos);
         CHECK(joined.find("bright-secret") == std::string::npos);
+    }
+
+    {
+        FakeConnection connection;
+        FakeAccountRepository accounts;
+        accounts.next = Login::AuthResult{Login::AuthStatus::Accepted, 3};
+        auto worlds = Worlds();
+        std::vector<std::string> logs;
+        Login::Session session(connection, accounts, worlds, 291,
+            [&](const std::string& line) { logs.push_back(line); });
+        session.OnConnected();
+
+        session.OnFrame(Frame{0x0C04, Shine2005LoginPayload("test", "shine-secret")});
+
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 1);
+        CHECK(session.authenticated());
+        CHECK(session.accountId() == 3);
+        const auto loginAck = DecodeSent(connection.sent.back());
+        CHECK(loginAck.opcode == 0x0C08);
+        ByteVector expected{1, 0};
+        const std::string name = "Sweet Alliance";
+        expected.insert(expected.end(), name.begin(), name.end());
+        expected.insert(expected.end(), kWorldNameWidth - name.size(), 0);
+        expected.push_back(static_cast<Byte>(WorldStatus::Offline));
+        CHECK(loginAck.payload == expected);
+
+        std::string joined;
+        for (const auto& line : logs) joined += line + '\n';
+        CHECK(joined.find("Shine 2005 login request user=test") != std::string::npos);
+        CHECK(joined.find("shine-secret") == std::string::npos);
     }
 
     {
