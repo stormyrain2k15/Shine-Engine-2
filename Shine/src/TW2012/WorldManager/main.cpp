@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-worldmanager.toml");
 
-        std::cerr << "[tw2012-wm-build] RWM-BK2006-ROSTER-PROFILE\n" << std::flush;
+        std::cerr << "[tw2012-wm-build] RWM-BK2006-LOGINWORLD-SLOT\n" << std::flush;
         std::cerr << "[tw2012-wm-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::WorldManager::LoadConfig(configPath);
         if (!loaded.ok()) {
