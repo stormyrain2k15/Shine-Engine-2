@@ -76,9 +76,16 @@ enum class LoginError : std::uint16_t {
     AcceptAgreement = 0x4B
 };
 
+enum class LoginWorldWireForm : std::uint8_t {
+    TW2012FullValidation,
+    BK2006CompactSlot,
+};
+
 struct LoginWorldRequest {
+    LoginWorldWireForm wireForm{LoginWorldWireForm::TW2012FullValidation};
     std::array<Byte, kWillLoginUserIdWidth> userId{};
     std::array<Byte, kWillLoginValidationWidth> validation{};
+    std::uint16_t transferSlot{};
 };
 
 struct WillLoginRequest {
