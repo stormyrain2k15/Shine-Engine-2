@@ -1,4 +1,5 @@
 #include "Protocol/TW2012/LoginPackets.h"
+#include "Protocol/BK2006/LoginPackets.h"
 #include "Protocol/TW2012/XorCipher.h"
 
 #include <algorithm>
@@ -91,11 +92,27 @@ Result<TwLoginIdentity> ParseLoginRequest(ByteView payload) {
 }
 
 Result<LoginWorldRequest> ParseLoginWorldRequest(ByteView payload) {
+    if (payload.size() == Protocol::BK2006::kLoginWorldPayloadSize) {
+        auto legacy = Protocol::BK2006::ParseLoginWorldRequest(payload);
+        if (!legacy.ok()) return Result<LoginWorldRequest>::Failure(legacy.error());
+
+        LoginWorldRequest request;
+        request.wireForm = LoginWorldWireForm::BK2006CompactSlot;
+        std::copy(
+            legacy.value().userId.begin(),
+            legacy.value().userId.end(),
+            request.userId.begin());
+        request.transferSlot = legacy.value().transferSlot;
+        return Result<LoginWorldRequest>::Success(request);
+    }
+
     if (payload.size() != kLoginWorldPayloadSize) {
-        return Result<LoginWorldRequest>::Failure("TW LOGINWORLD payload must be exactly 82 bytes");
+        return Result<LoginWorldRequest>::Failure(
+            "LOGINWORLD payload must be TW2012 82 bytes or BK2006 18 bytes");
     }
 
     LoginWorldRequest request;
+    request.wireForm = LoginWorldWireForm::TW2012FullValidation;
     std::copy_n(payload.begin(), request.userId.size(), request.userId.begin());
     std::copy_n(
         payload.begin() + static_cast<std::ptrdiff_t>(request.userId.size()),
