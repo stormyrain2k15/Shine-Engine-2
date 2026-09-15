@@ -36,6 +36,7 @@ private:
     enum class ClientGeneration {
         Unknown,
         TW2012,
+        TAW2009,
         BrightKingdom2006,
         Shine2005,
     };
