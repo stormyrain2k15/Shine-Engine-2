@@ -1,5 +1,6 @@
 #include "TW2012/Login/Session.h"
 
+#include "Protocol/BK2006/LoginPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/LoginPackets.h"
@@ -63,8 +64,12 @@ void Session::OnTransportBytesReceived(std::size_t bytes) {
 void Session::OnFrame(const Protocol::Frame& frame) {
     if (closed_) return;
 
+    const bool isLoginRequest =
+        frame.opcode == kTwLoginRequest.wire ||
+        frame.opcode == Protocol::BK2006::kLoginRequestWire;
+
     Log(FormatClientRequestTrace(frame));
-    Log(FormatClientPayloadTrace(frame, frame.opcode == kTwLoginRequest.wire));
+    Log(FormatClientPayloadTrace(frame, isLoginRequest));
 
     if (!connected_) {
         CloseProtocol("packet received before connection initialization");
@@ -79,7 +84,7 @@ void Session::OnFrame(const Protocol::Frame& frame) {
         if (SendFrame(kXTrapAck.wire, EncodeAllowed(true))) Log("XTrap request acknowledged");
         return;
     }
-    if (frame.opcode == kTwLoginRequest.wire) {
+    if (isLoginRequest) {
         HandleLogin(frame);
         return;
     }
@@ -99,14 +104,26 @@ void Session::OnFrame(const Protocol::Frame& frame) {
 }
 
 void Session::HandleLogin(const Protocol::Frame& frame) {
-    auto parsed = ParseLoginRequest(frame.payload);
-    if (!parsed.ok()) {
-        CloseProtocol("malformed TW2012 login payload");
-        return;
-    }
+    TwLoginIdentity identity;
 
-    auto identity = parsed.value();
-    Log("TW2012 login request user=" + identity.username);
+    if (frame.opcode == Protocol::BK2006::kLoginRequestWire) {
+        auto parsed = Protocol::BK2006::ParseLoginRequest(frame.payload);
+        if (!parsed.ok()) {
+            CloseProtocol("malformed Shine V2 2006 login payload");
+            return;
+        }
+        identity.username = parsed.value().username;
+        identity.serial = parsed.value().password;
+        Log("Shine V2 2006 login request user=" + identity.username);
+    } else {
+        auto parsed = ParseLoginRequest(frame.payload);
+        if (!parsed.ok()) {
+            CloseProtocol("malformed TW2012 login payload");
+            return;
+        }
+        identity = parsed.value();
+        Log("TW2012 login request user=" + identity.username);
+    }
 
     // Preserve the compiled TW2012 compatibility path until credential cleanup
     // is recovered separately. The effective authenticated userid is therefore
