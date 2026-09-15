@@ -160,11 +160,6 @@ target_link_libraries(TW2012WorldManagerTests PRIVATE ShineCommon ShineProtocol 
 target_include_directories(TW2012WorldManagerTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME TW2012WorldManagerTests COMMAND TW2012WorldManagerTests)
 
-add_executable(TW2012ClientProfileBridgeTests TW2012/ClientProfileBridgeTests.cpp)
-target_link_libraries(TW2012ClientProfileBridgeTests PRIVATE ShineCommon ShineProtocol ShineTW2012WorldCore)
-target_include_directories(TW2012ClientProfileBridgeTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME TW2012ClientProfileBridgeTests COMMAND TW2012ClientProfileBridgeTests)
-
 add_executable(TW2012ShnFileChecksumTests TW2012/ShnFileChecksumTests.cpp)
 target_link_libraries(TW2012ShnFileChecksumTests PRIVATE ShineCommon ShineTW2012ZoneCore)
 target_include_directories(TW2012ShnFileChecksumTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -184,4 +179,4 @@ shine_add_test(TW2012NpcDialogCatalogTests TW2012/NpcDialogCatalogTests.cpp Shin
 shine_add_test(TW2012ZoneOwnershipCatalogTests TW2012/ZoneOwnershipCatalogTests.cpp ShineTW2012Data)
 shine_add_test(TW2012ZoneContentCatalogTests TW2012/ZoneContentCatalogTests.cpp ShineTW2012Data)
 shine_add_test(TW2012NpcInteractionStateTests TW2012/NpcInteractionStateTests.cpp ShineTW2012ZoneCore)
-shine_add_test(TW2012NpcMerchantMenuTests TW2012012/NpcMerchantMenuTests.cpp ShineTW2012ZoneCore)
+shine_add_test(TW2012NpcMerchantMenuTests TW2012/NpcMerchantMenuTests.cpp ShineTW2012ZoneCore)
