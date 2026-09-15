@@ -1,0 +1,58 @@
+name: Bright Kingdom 2006 Compatibility
+
+on:
+  push:
+    branches:
+      - compat/bk2006-login
+  workflow_dispatch:
+
+jobs:
+  portable-tests:
+    name: Portable C++20 tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ODBC headers
+        run: sudo apt-get update && sudo apt-get install -y unixodbc-dev
+      - name: Configure
+        run: cmake -S Shine -B Shine/out/ci-linux -DSHINE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build Shine/out/ci-linux --parallel
+      - name: Test
+        run: ctest --test-dir Shine/out/ci-linux --output-on-failure
+
+  windows-build-and-tests:
+    name: Windows x64 host + tests
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: pwsh
+        run: cmake -S Shine -B Shine/out/ci-windows -G "Visual Studio 17 2022" -A x64 -DSHINE_BUILD_TESTS=ON
+      - name: Build
+        shell: pwsh
+        run: cmake --build Shine/out/ci-windows --config Release --parallel
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir Shine/out/ci-windows -C Release --output-on-failure
+      - name: Stage BK2006 package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Shine/out/bk2006-package | Out-Null
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/bk2006-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/bk2006-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/bk2006-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012GameLog.exe Shine/out/bk2006-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/bk2006-package/
+          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/bk2006-package/tw2012-login.toml
+          Copy-Item Shine/config/bk2006-worldmanager.example.toml Shine/out/bk2006-package/tw2012-worldmanager.toml
+          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/bk2006-package/tw2012-character.toml
+          Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/bk2006-package/tw2012-gamelog.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/bk2006-package/tw2012-zone.toml
+      - name: Upload BK2006 Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shine-BK2006-Compatibility-Windows-x64
+          path: Shine/out/bk2006-package/
+          if-no-files-found: error
+          retention-days: 14
