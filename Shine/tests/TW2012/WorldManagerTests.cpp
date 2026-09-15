@@ -139,6 +139,17 @@ int main() {
 
     {
         std::ofstream out(path, std::ios::trunc);
+        out << "client_profile = \"shine2005\"\n";
+    }
+    config = LoadConfig(path);
+    CHECK(config.ok());
+    if (config.ok()) {
+        CHECK(config.value().clientProfile == ClientProfile::Shine2005);
+        CHECK(std::string(ClientProfileName(config.value().clientProfile)) == "shine2005");
+    }
+
+    {
+        std::ofstream out(path, std::ios::trunc);
         out << "diagnostic_suppress_gametime_ack = 2\n";
     }
     config = LoadConfig(path);
