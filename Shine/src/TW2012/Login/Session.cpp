@@ -3,6 +3,7 @@
 #include "Protocol/BK2006/LoginPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/Shine2005/LoginPackets.h"
+#include "Protocol/TAW2009/LoginPackets.h"
 #include "Protocol/TW2012/ClientRequestTrace.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
@@ -69,10 +70,15 @@ void Session::OnFrame(const Protocol::Frame& frame) {
         !authenticated_ &&
         frame.opcode == Protocol::Shine2005::kLoginRequestWire &&
         frame.payload.size() == Protocol::Shine2005::kLoginPayloadSize;
+    const bool isTAW2009Login =
+        !authenticated_ &&
+        frame.opcode == Protocol::TAW2009::kLoginRequestWire &&
+        frame.payload.size() == Protocol::TAW2009::kLoginPayloadSize;
     const bool isLoginRequest =
         frame.opcode == kTwLoginRequest.wire ||
         frame.opcode == Protocol::BK2006::kLoginRequestWire ||
-        isShine2005Login;
+        isShine2005Login ||
+        isTAW2009Login;
 
     Log(FormatClientRequestTrace(frame));
     Log(FormatClientPayloadTrace(frame, isLoginRequest));
@@ -129,6 +135,17 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
         identity.username = parsed.value().username;
         identity.serial = parsed.value().password;
         Log("Shine 2005 login request user=" + identity.username);
+    } else if (frame.opcode == Protocol::TAW2009::kLoginRequestWire &&
+               frame.payload.size() == Protocol::TAW2009::kLoginPayloadSize) {
+        auto parsed = Protocol::TAW2009::ParseLoginRequest(frame.payload);
+        if (!parsed.ok()) {
+            CloseProtocol("malformed TAW 2009 login payload");
+            return;
+        }
+        clientGeneration_ = ClientGeneration::TAW2009;
+        identity.username = parsed.value().username;
+        identity.serial = parsed.value().password;
+        Log("TAW 2009 login request user=" + identity.username);
     } else if (frame.opcode == Protocol::BK2006::kLoginRequestWire) {
         auto parsed = Protocol::BK2006::ParseLoginRequest(frame.payload);
         if (!parsed.ok()) {
@@ -248,6 +265,24 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         }
         if (SendFrame(Protocol::Shine2005::kWorldSelectAckWire, std::move(payload).value())) {
             Log("Shine 2005 world selected id=" + std::to_string(worldId) +
+                " transfer=" + endpoint->host + ':' + std::to_string(endpoint->playerPort) +
+                " handle=" + std::to_string(clientHandle_));
+        }
+        return;
+    }
+
+    if (clientGeneration_ == ClientGeneration::TAW2009) {
+        auto payload = Protocol::TAW2009::EncodeWorldSelectAck(
+            static_cast<Byte>(endpoint->status),
+            endpoint->host,
+            endpoint->playerPort,
+            clientHandle_);
+        if (!payload.ok()) {
+            CloseProtocol("TAW 2009 world endpoint cannot be encoded");
+            return;
+        }
+        if (SendFrame(Protocol::TAW2009::kWorldSelectAckWire, std::move(payload).value())) {
+            Log("TAW 2009 world selected id=" + std::to_string(worldId) +
                 " transfer=" + endpoint->host + ':' + std::to_string(endpoint->playerPort) +
                 " handle=" + std::to_string(clientHandle_));
         }
