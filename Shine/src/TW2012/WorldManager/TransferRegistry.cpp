@@ -5,20 +5,29 @@
 namespace Shine::TW2012::WorldManager {
 using namespace Protocol::TW2012;
 
+void TransferRegistry::SetBK2006CompactEnabled(bool enabled) noexcept {
+    std::lock_guard lock(mutex_);
+    bk2006CompactEnabled_ = enabled;
+}
+
 bool TransferRegistry::Matches(
     const WillLoginRequest& stored,
     const LoginWorldRequest& request) noexcept {
-    return stored.userId == request.userId &&
+    return request.wireForm == LoginWorldWireForm::TW2012FullValidation &&
+           stored.userId == request.userId &&
            stored.validation == request.validation;
 }
 
-bool TransferRegistry::MatchesBK2006(
+bool TransferRegistry::MatchesBK2006Compact(
     const WillLoginRequest& stored,
-    const Protocol::BK2006::LoginWorldRequest& request) noexcept {
+    const LoginWorldRequest& request) noexcept {
+    if (request.wireForm != LoginWorldWireForm::BK2006CompactSlot) return false;
     if (FoldTransferValidation(stored.validation) != request.transferSlot) return false;
     if (stored.userId[16] != 0 || stored.userId[17] != 0) return false;
     return std::equal(
-        request.userId.begin(), request.userId.end(), stored.userId.begin());
+        request.userId.begin(),
+        request.userId.begin() + 16,
+        stored.userId.begin());
 }
 
 bool TransferRegistry::Add(const WillLoginRequest& request) {
@@ -33,6 +42,9 @@ bool TransferRegistry::Add(const WillLoginRequest& request) {
 
 std::optional<std::uint32_t> TransferRegistry::Find(
     const LoginWorldRequest& request) const {
+    if (request.wireForm != LoginWorldWireForm::TW2012FullValidation) {
+        return std::nullopt;
+    }
     const auto slot = FoldTransferValidation(request.validation);
     if (slot >= kWorldTransferSlotCount) return std::nullopt;
 
@@ -44,25 +56,25 @@ std::optional<std::uint32_t> TransferRegistry::Find(
 
 std::optional<std::uint32_t> TransferRegistry::Consume(
     const LoginWorldRequest& request) {
+    if (request.wireForm == LoginWorldWireForm::BK2006CompactSlot) {
+        if (request.transferSlot >= kWorldTransferSlotCount) return std::nullopt;
+
+        std::lock_guard lock(mutex_);
+        if (!bk2006CompactEnabled_) return std::nullopt;
+        auto& stored = transfers_[request.transferSlot];
+        if (!stored || !MatchesBK2006Compact(*stored, request)) return std::nullopt;
+
+        const auto userNo = stored->userNo;
+        stored.reset();
+        return userNo;
+    }
+
     const auto slot = FoldTransferValidation(request.validation);
     if (slot >= kWorldTransferSlotCount) return std::nullopt;
 
     std::lock_guard lock(mutex_);
     auto& stored = transfers_[slot];
     if (!stored || !Matches(*stored, request)) return std::nullopt;
-
-    const auto userNo = stored->userNo;
-    stored.reset();
-    return userNo;
-}
-
-std::optional<std::uint32_t> TransferRegistry::ConsumeBK2006(
-    const Protocol::BK2006::LoginWorldRequest& request) {
-    if (request.transferSlot >= kWorldTransferSlotCount) return std::nullopt;
-
-    std::lock_guard lock(mutex_);
-    auto& stored = transfers_[request.transferSlot];
-    if (!stored || !MatchesBK2006(*stored, request)) return std::nullopt;
 
     const auto userNo = stored->userNo;
     stored.reset();
