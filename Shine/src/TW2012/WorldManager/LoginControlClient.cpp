@@ -58,6 +58,8 @@ LoginControlClient::LoginControlClient(
     : config_(config), transfers_(transfers), diagnostics_(std::move(diagnostics)) {
     transfers_.SetBK2006CompactEnabled(
         config_.clientProfile == ClientProfile::BrightKingdom2006);
+    transfers_.SetTAW2009CompactEnabled(
+        config_.clientProfile == ClientProfile::TAW2009);
 }
 
 void LoginControlClient::Run() {
