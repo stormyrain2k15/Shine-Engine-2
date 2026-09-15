@@ -95,3 +95,45 @@ jobs:
           path: Shine/out/oracle-package/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Stage TAW 2009 runtime package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Shine/out/taw2009-package | Out-Null
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/taw2009-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/taw2009-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/taw2009-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012GameLog.exe Shine/out/taw2009-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/taw2009-package/
+          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/taw2009-package/tw2012-login.toml
+          Copy-Item Shine/config/taw2009-worldmanager.example.toml Shine/out/taw2009-package/taw2009-worldmanager.toml
+          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/taw2009-package/tw2012-character.toml
+          Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/taw2009-package/tw2012-gamelog.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/taw2009-package/tw2012-zone.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/taw2009-package/tw2012-zone-0.toml
+          Copy-Item Shine/config/tw2012-zone-1.example.toml Shine/out/taw2009-package/tw2012-zone-1.toml
+          Copy-Item Shine/config/tw2012-zone-2.example.toml Shine/out/taw2009-package/tw2012-zone-2.toml
+          Copy-Item Shine/config/tw2012-zone-3.example.toml Shine/out/taw2009-package/tw2012-zone-3.toml
+          Copy-Item Shine/config/tw2012-zone-4.example.toml Shine/out/taw2009-package/tw2012-zone-4.toml
+          Copy-Item Shine/config/tw2012-zone-5.example.toml Shine/out/taw2009-package/tw2012-zone-5.toml
+          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-taw2009-worldmanager.ps1 Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-taw2009-worldmanager.cmd Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-gamelog.ps1 Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-gamelog.cmd Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-zones.ps1 Shine/out/taw2009-package/
+          Copy-Item Shine/tools/start-tw2012-zones.cmd Shine/out/taw2009-package/
+          Copy-Item Shine/docs/runbook/taw2009-runtime-test.md Shine/out/taw2009-package/
+
+      - name: Upload TAW 2009 Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shine-TAW2009-Runtime-Windows-x64
+          path: Shine/out/taw2009-package/
+          if-no-files-found: error
+          retention-days: 14
