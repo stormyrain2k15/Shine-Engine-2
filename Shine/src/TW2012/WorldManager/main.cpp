@@ -52,6 +52,7 @@ int main(int argc, char** argv) {
                   << config.playerPort << '\n'
                   << "  zone handoff: " << config.zoneHost << ':'
                   << config.zonePort << '\n'
+                  << "  client profile: " << Shine::TW2012::WorldManager::ClientProfileName(config.clientProfile) << '\n'
                   << "  handoff identity: per-player WM handle propagated through Character and Zone\n"
                   << "  registration identity: userReg=accountId, charReg=charNo (retail runtime contract)\n"
                   << "  client handoff bootstrap: 0x1003 -> 0x7032 -> 0x7033 -> 0x7034\n"
