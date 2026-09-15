@@ -30,6 +30,14 @@ bool TransferRegistry::MatchesBK2006Compact(
         stored.userId.begin());
 }
 
+bool TransferRegistry::MatchesShine2005(
+    const WillLoginRequest& stored,
+    const Protocol::Shine2005::LoginWorldRequest& request) noexcept {
+    if (stored.clientHandle != request.clientHandle) return false;
+    if (stored.userId[16] != 0 || stored.userId[17] != 0) return false;
+    return std::equal(request.userId.begin(), request.userId.end(), stored.userId.begin());
+}
+
 bool TransferRegistry::Add(const WillLoginRequest& request) {
     if (request.userNo == 0) return false;
     const auto slot = FoldTransferValidation(request.validation);
@@ -79,6 +87,19 @@ std::optional<std::uint32_t> TransferRegistry::Consume(
     const auto userNo = stored->userNo;
     stored.reset();
     return userNo;
+}
+
+std::optional<std::uint32_t> TransferRegistry::Consume(
+    const Protocol::Shine2005::LoginWorldRequest& request) {
+    std::lock_guard lock(mutex_);
+    for (auto& stored : transfers_) {
+        if (!stored || !MatchesShine2005(*stored, request)) continue;
+
+        const auto userNo = stored->userNo;
+        stored.reset();
+        return userNo;
+    }
+    return std::nullopt;
 }
 
 std::size_t TransferRegistry::size() const {
