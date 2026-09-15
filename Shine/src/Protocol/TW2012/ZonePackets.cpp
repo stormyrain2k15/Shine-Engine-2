@@ -65,9 +65,10 @@ Result<ByteVector> EncodeZoneSeedAck(std::uint16_t xorPosition) {
 }
 
 Result<MapLoginRequest> ParseMapLoginRequest(ByteView payload) {
-    if (payload.size() != kMapLoginRequestPayloadSize) {
+    const bool legacyNoChecksum = payload.size() == kMapLoginChecksumOffset;
+    if (!legacyNoChecksum && payload.size() != kMapLoginRequestPayloadSize) {
         return Result<MapLoginRequest>::Failure(
-            "TW2012 MAP_LOGIN_REQ payload must be exactly 978 bytes");
+            "MAP_LOGIN_REQ payload must be exactly 18 legacy bytes or 978 TW2012 bytes");
     }
 
     MapLoginRequest request;
@@ -88,9 +89,11 @@ Result<MapLoginRequest> ParseMapLoginRequest(ByteView payload) {
         reinterpret_cast<const char*>(request.characterId.data()),
         characterLength);
 
-    request.checksum.assign(
-        payload.begin() + static_cast<std::ptrdiff_t>(kMapLoginChecksumOffset),
-        payload.end());
+    if (!legacyNoChecksum) {
+        request.checksum.assign(
+            payload.begin() + static_cast<std::ptrdiff_t>(kMapLoginChecksumOffset),
+            payload.end());
+    }
 
     return Result<MapLoginRequest>::Success(std::move(request));
 }

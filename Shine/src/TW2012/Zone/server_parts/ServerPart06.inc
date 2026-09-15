@@ -60,26 +60,30 @@
                 " checksum_bytes=" +
                 std::to_string(request.value().checksum.size()));
 
-            const auto checksumRoot = std::filesystem::path(config_.shnDataRoot);
-            auto checksum = ValidateShnFileChecksums(checksumRoot, request.value().checksum);
-            if (!checksum.ok()) {
-                Log("MAP_LOGIN file check ERROR: " + checksum.error() +
-                    "; fail-closed; MAP_LOGIN_ACK not emitted");
-                connection->Close();
-                break;
+            if (request.value().checksum.empty()) {
+                Log("MAP_LOGIN file check SKIP legacy 18-byte request has no SHN checksum block");
+            } else {
+                const auto checksumRoot = std::filesystem::path(config_.shnDataRoot);
+                auto checksum = ValidateShnFileChecksums(checksumRoot, request.value().checksum);
+                if (!checksum.ok()) {
+                    Log("MAP_LOGIN file check ERROR: " + checksum.error() +
+                        "; fail-closed; MAP_LOGIN_ACK not emitted");
+                    connection->Close();
+                    break;
+                }
+                if (checksum.value().mismatch) {
+                    const auto& mismatch = *checksum.value().mismatch;
+                    Log("MAP_LOGIN file check MISMATCH index=" +
+                        std::to_string(mismatch.index) +
+                        " file=" + mismatch.fileName +
+                        " client=" + mismatch.expectedClientHash +
+                        " server=" + mismatch.serverHash +
+                        "; fail-closed; MAP_LOGIN_ACK not emitted");
+                    connection->Close();
+                    break;
+                }
+                Log("MAP_LOGIN file check PASS files=" + std::to_string(kCheckedShnFileCount));
             }
-            if (checksum.value().mismatch) {
-                const auto& mismatch = *checksum.value().mismatch;
-                Log("MAP_LOGIN file check MISMATCH index=" +
-                    std::to_string(mismatch.index) +
-                    " file=" + mismatch.fileName +
-                    " client=" + mismatch.expectedClientHash +
-                    " server=" + mismatch.serverHash +
-                    "; fail-closed; MAP_LOGIN_ACK not emitted");
-                connection->Close();
-                break;
-            }
-            Log("MAP_LOGIN file check PASS files=" + std::to_string(kCheckedShnFileCount));
 
             ZoneCharacterLoginKey login;
             login.worldManagerHandle = request.value().worldManagerHandle;

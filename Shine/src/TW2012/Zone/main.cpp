@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-zone.toml");
 
-        std::cerr << "[tw2012-zone-build] RWM-CHAR-STATE-TRAILER\n" << std::flush;
+        std::cerr << "[tw2012-zone-build] RWM-LEGACY-MAPLOGIN-18\n" << std::flush;
         std::cerr << "[tw2012-zone-startup] config load begin\n" << std::flush;
         auto loaded = Shine::TW2012::Zone::LoadConfig(configPath);
         if (!loaded.ok()) {
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
                   << "  WMS player handoff: 0x104B/0x101C routed through persistent retail channel fanout\n"
                   << "  map source: Hero/World/Field.txt nation=Fiesta\n"
                   << "  player scope: retail WM character state + pre-1802 bootstrap + exact 238-byte MAP_LOGIN_ACK\n"
-                  << "  checksum policy: enforced 30-file Sweet Alliance parity\n"
+                  << "  checksum policy: TW2012 30-file parity; legacy 18-byte map login has no checksum block\n"
                   << std::flush;
         server.Run();
         return 0;
