@@ -35,7 +35,7 @@ struct LoginRequest {
 
 struct LoginWorldRequest {
     std::array<Byte, kLoginWorldUserIdWidth> userId{};
-    std::uint16_t transferSlot{};
+    std::uint16_t clientHandle{};
 };
 
 [[nodiscard]] inline std::string ReadFixedAscii(
@@ -71,7 +71,7 @@ struct LoginWorldRequest {
 
     LoginWorldRequest request;
     std::copy_n(payload.begin(), request.userId.size(), request.userId.begin());
-    request.transferSlot = static_cast<std::uint16_t>(
+    request.clientHandle = static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(payload[16]) |
         (static_cast<std::uint16_t>(payload[17]) << 8U));
     return Result<LoginWorldRequest>::Success(request);
