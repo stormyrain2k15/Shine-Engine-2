@@ -126,12 +126,18 @@ inline constexpr OpcodeDef kQuestScriptCommandAck   = Define(0x1102); // wire 0x
 // Skill department cooldown update observed after successful casts.
 inline constexpr OpcodeDef kSkillCooldown           = Define(0x1221); // wire 0x4821
 
-// Retail TW2012 WorldManager client-side character-option handoff traffic.
-// The client requests these after 0x1003 while its WM socket remains alive.
-inline constexpr OpcodeDef kCharacterOptionShortcutSizeRequest   = Define(0x1C04);
-inline constexpr OpcodeDef kCharacterOptionShortcutSizeAck       = Define(0x1C05);
-inline constexpr OpcodeDef kCharacterOptionWindowPositionRequest = Define(0x1C0C);
-inline constexpr OpcodeDef kCharacterOptionWindowPositionAck     = Define(0x1C0D);
+// Base-engine WorldManager character-option traffic. These request/ACK pairs
+// survive across the older Bright Kingdom line and later retail builds.
+inline constexpr OpcodeDef kCharacterOptionShortcutDataRequest    = Define(0x1C02); // wire 0x7002
+inline constexpr OpcodeDef kCharacterOptionShortcutDataAck        = Define(0x1C03); // wire 0x7003
+inline constexpr OpcodeDef kCharacterOptionShortcutSizeRequest    = Define(0x1C04); // wire 0x7004
+inline constexpr OpcodeDef kCharacterOptionShortcutSizeAck        = Define(0x1C05); // wire 0x7005
+inline constexpr OpcodeDef kCharacterOptionGameRequest            = Define(0x1C0A); // wire 0x700A
+inline constexpr OpcodeDef kCharacterOptionGameAck                = Define(0x1C0B); // wire 0x700B
+inline constexpr OpcodeDef kCharacterOptionWindowPositionRequest  = Define(0x1C0C); // wire 0x700C
+inline constexpr OpcodeDef kCharacterOptionWindowPositionAck      = Define(0x1C0D); // wire 0x700D
+inline constexpr OpcodeDef kCharacterOptionKeyMappingRequest      = Define(0x1C0E); // wire 0x700E
+inline constexpr OpcodeDef kCharacterOptionKeyMappingAck          = Define(0x1C0F); // wire 0x700F
 inline constexpr OpcodeDef kCharacterOptionImproveGetShortcutData = Define(0x1C32);
 inline constexpr OpcodeDef kCharacterOptionImproveGetKeymap       = Define(0x1C33);
 inline constexpr OpcodeDef kCharacterOptionImproveGetGameOption   = Define(0x1C34);
