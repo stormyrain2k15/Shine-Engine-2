@@ -9,7 +9,7 @@
 
 int main() {
     using namespace Shine;
-    using namespace Shine::Protocol::TW2012012;
+    using namespace Shine::Protocol::TW2012;
 
     const ByteVector stormy{
         0x00,
