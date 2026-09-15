@@ -92,6 +92,8 @@ int main() {
         CHECK(config.value().zonePort == 9120);
         CHECK(config.value().zoneServiceBindAddress == "127.0.0.1");
         CHECK(config.value().zoneServicePort == 9115);
+        CHECK(config.value().clientProfile == ClientProfile::TW2012);
+        CHECK(std::string(ClientProfileName(config.value().clientProfile)) == "tw2012");
         CHECK(!config.value().suppressGameTimeAck);
     }
 
@@ -104,12 +106,15 @@ int main() {
             << "player_bind_address = \"127.0.0.1\"\n"
             << "player_host = \"127.0.0.1\"\n"
             << "player_port = 9110\n"
+            << "client_profile = \"bk2006\"\n"
             << "diagnostic_suppress_gametime_ack = 1\n";
     }
     config = LoadConfig(path);
     CHECK(config.ok());
     if (config.ok()) {
         CHECK(config.value().loginS2SPort == 9015);
+        CHECK(config.value().clientProfile == ClientProfile::BrightKingdom2006);
+        CHECK(std::string(ClientProfileName(config.value().clientProfile)) == "bk2006");
         CHECK(config.value().suppressGameTimeAck);
         CHECK(config.value().zoneHost == "127.0.0.1");
         CHECK(config.value().zonePort == 9120);
@@ -120,6 +125,13 @@ int main() {
     {
         std::ofstream out(path, std::ios::trunc);
         out << "diagnostic_suppress_gametime_ack = 2\n";
+    }
+    config = LoadConfig(path);
+    CHECK(!config.ok());
+
+    {
+        std::ofstream out(path, std::ios::trunc);
+        out << "client_profile = \"unknown\"\n";
     }
     config = LoadConfig(path);
     CHECK(!config.ok());
