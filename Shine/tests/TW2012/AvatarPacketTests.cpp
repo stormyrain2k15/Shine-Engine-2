@@ -1,5 +1,6 @@
 #include "TestSupport.h"
 #include "Protocol/BK2006/AvatarPackets.h"
+#include "Protocol/Shine2005/AvatarPackets.h"
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 
@@ -127,6 +128,27 @@ int main() {
             CHECK(bkPayload[3 + 0x60] == 'o');
             CHECK(bkPayload[3 + 0x61] == 'u');
         }
+
+        auto shine = Shine::Protocol::Shine2005::ConvertAvatarListFromTW2012(payload);
+        CHECK(shine.ok());
+        if (shine.ok()) {
+            const auto& shinePayload = shine.value();
+            CHECK(shinePayload.size() == 94);
+            CHECK(shinePayload[0] == 0x00);
+            CHECK(shinePayload[1] == 0x00);
+            CHECK(shinePayload[2] == 0x01);
+            CHECK(shinePayload[3 + 0x14] == 0x01);
+            CHECK(shinePayload[3 + 0x15] == 0x00);
+            CHECK(shinePayload[3 + 0x16] == 0x00);
+            CHECK(shinePayload[3 + 0x17] == 'R');
+            CHECK(shinePayload[3 + 0x18] == 'o');
+            CHECK(shinePayload[3 + 0x19] == 'u');
+            CHECK(shinePayload[3 + 0x28] == 0x41);
+            CHECK(shinePayload[3 + 0x29] == 0x00);
+            CHECK(shinePayload[3 + 0x2A] == 0x00);
+            CHECK(shinePayload[3 + 0x2B] == 0x01);
+            CHECK(shinePayload.size() == 3 + Shine::Protocol::Shine2005::kAvatarRecordSize);
+        }
     }
 
     // Existing roster characters may have an advanced/non-creation class.
@@ -154,6 +176,7 @@ int main() {
     CHECK(fiveAvatarList.ok());
     if (fiveAvatarList.ok()) {
         CHECK(!Shine::Protocol::BK2006::ConvertAvatarListFromTW2012(fiveAvatarList.value()).ok());
+        CHECK(!Shine::Protocol::Shine2005::ConvertAvatarListFromTW2012(fiveAvatarList.value()).ok());
     }
 
     AvatarInformation longName = avatar;
@@ -163,6 +186,7 @@ int main() {
     CHECK(longNameList.ok());
     if (longNameList.ok()) {
         CHECK(!Shine::Protocol::BK2006::ConvertAvatarListFromTW2012(longNameList.value()).ok());
+        CHECK(!Shine::Protocol::Shine2005::ConvertAvatarListFromTW2012(longNameList.value()).ok());
     }
 
     std::vector<AvatarInformation> tooMany(6, avatar);
