@@ -23,6 +23,7 @@ struct Config {
     std::uint16_t zonePort{9120};
     std::string zoneServiceBindAddress{"127.0.0.1"};
     std::uint16_t zoneServicePort{9115};
+    std::string clientRosterProfile{"tw2012"};
     bool suppressGameTimeAck{false};
 };
 
