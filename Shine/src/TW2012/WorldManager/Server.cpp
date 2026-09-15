@@ -1,5 +1,6 @@
 #include "TW2012/WorldManager/Server.h"
 
+#include "Protocol/BrightKingdom2006/AvatarPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/AvatarPackets.h"
 #include "Protocol/TW2012/CharacterDataPackets.h"
@@ -515,9 +516,24 @@ void Server::ServePlayer(
                 }
 
                 authenticatedRosterPayload = rosterPayload.value();
+                ByteVector clientRosterPayload = rosterPayload.value();
+                if (config_.clientRosterProfile == "bk2006") {
+                    auto translated =
+                        Protocol::BrightKingdom2006::TranslateAvatarListFromTW2012(
+                            clientRosterPayload);
+                    if (!translated.ok()) {
+                        Log("BK2006 roster translation failed: " + translated.error());
+                        connection->Close();
+                        break;
+                    }
+                    clientRosterPayload = std::move(translated).value();
+                    Log("client roster profile=bk2006 payload=" +
+                        std::to_string(clientRosterPayload.size()));
+                }
+
                 if (!sendFrame(Protocol::Frame{
                         kLoginWorldAck.wire,
-                        rosterPayload.value()})) {
+                        std::move(clientRosterPayload)})) {
                     connection->Close();
                     break;
                 }
