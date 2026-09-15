@@ -8,6 +8,13 @@
 
 namespace Shine::TW2012::WorldManager {
 
+enum class ClientProfile {
+    TW2012,
+    BrightKingdom2006,
+};
+
+[[nodiscard]] const char* ClientProfileName(ClientProfile profile) noexcept;
+
 struct Config {
     std::string loginAddress{"127.0.0.1"};
     std::uint16_t loginWorldPort{9017};
@@ -23,6 +30,7 @@ struct Config {
     std::uint16_t zonePort{9120};
     std::string zoneServiceBindAddress{"127.0.0.1"};
     std::uint16_t zoneServicePort{9115};
+    ClientProfile clientProfile{ClientProfile::TW2012};
     bool suppressGameTimeAck{false};
 };
 
