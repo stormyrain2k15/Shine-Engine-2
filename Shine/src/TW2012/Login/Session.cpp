@@ -98,6 +98,21 @@ void Session::OnFrame(const Protocol::Frame& frame) {
         CaptureAra2016RegionalLogin(frame);
         return;
     }
+    if (clientGeneration_ == ClientGeneration::Ara2016 &&
+        frame.opcode == Protocol::Ara2016::kXTrapRequestWire) {
+        const auto parsed = Protocol::Ara2016::ParseXTrapRequest(frame.payload);
+        if (!parsed.ok()) {
+            CloseProtocol("malformed Ara 2016 XTrap request");
+            return;
+        }
+        if (SendFrame(
+                Protocol::Ara2016::kXTrapAckWire,
+                Protocol::Ara2016::EncodeXTrapAck())) {
+            Log("Ara 2016 XTrap request acknowledged key_bytes=" +
+                std::to_string(parsed.value().clientKeyLength));
+        }
+        return;
+    }
     if (frame.opcode == kVersionRequest.wire) {
         if (SendFrame(kVersionAllowedAck.wire, EncodeAllowed(true))) Log("version accepted");
         return;
