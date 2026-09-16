@@ -181,6 +181,60 @@ void Session::CaptureAra2016RegionalLogin(const Protocol::Frame& frame) {
     Log("ARA2016 US LOGIN decoded user=" + request.userName +
         " spawnapps=" + request.spawnApps +
         " auth_field=" + authField);
+
+    TwLoginIdentity identity;
+    identity.username = request.userName;
+    identity.serial = request.passwordField;
+    const auto result = accounts_.Authenticate(identity);
+
+    if (result.status == AuthStatus::Accepted) {
+        const auto liveWorlds = worlds_.snapshot();
+        auto payload = EncodeWorldListPayload(liveWorlds);
+        if (!payload.ok()) {
+            CloseProtocol("configured Ara 2016 world list cannot be encoded");
+            return;
+        }
+
+        if (SendFrame(kLoginAck.wire, std::move(payload).value())) {
+            accountId_ = result.accountId;
+            authenticatedUserId_ = request.userName;
+            authenticated_ = true;
+            Log("Ara 2016 regional authentication accepted account=" +
+                std::to_string(accountId_));
+            Log("Ara 2016 world list sent count=" + std::to_string(liveWorlds.size()));
+        }
+        return;
+    }
+
+    std::uint16_t nativeError = 0x0045;
+    switch (result.status) {
+        case AuthStatus::Rejected:
+        case AuthStatus::BackendUnavailable:
+            nativeError = 0x0045;
+            break;
+        case AuthStatus::Blocked:
+            nativeError = 0x0047;
+            break;
+        case AuthStatus::LoginDisabled:
+            nativeError = 0x0048;
+            break;
+        case AuthStatus::Accepted:
+            break;
+    }
+
+    authenticated_ = false;
+    accountId_ = 0;
+    authenticatedUserId_.clear();
+    ByteVector failurePayload{
+        static_cast<Byte>(nativeError & 0xFF),
+        static_cast<Byte>((nativeError >> 8) & 0xFF),
+    };
+    if (SendFrame(kLoginFailAck.wire, std::move(failurePayload))) {
+        std::ostringstream text;
+        text << "Ara 2016 regional authentication rejected code=0x"
+             << std::hex << std::uppercase << nativeError;
+        Log(text.str());
+    }
 }
 
 void Session::HandleLogin(const Protocol::Frame& frame) {
