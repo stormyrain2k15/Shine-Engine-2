@@ -179,7 +179,7 @@ shine_add_test(TW2012NpcDialogCatalogTests TW2012/NpcDialogCatalogTests.cpp Shin
 shine_add_test(TW2012ZoneOwnershipCatalogTests TW2012/ZoneOwnershipCatalogTests.cpp ShineTW2012Data)
 shine_add_test(TW2012ZoneContentCatalogTests TW2012/ZoneContentCatalogTests.cpp ShineTW2012Data)
 shine_add_test(TW2012NpcInteractionStateTests TW2012/NpcInteractionStateTests.cpp ShineTW2012ZoneCore)
-shine_add_test(TW2012NpcMerchantMenuTests TW2012/NpcMerchantMenuTests.cpp ShineTW2012ZoneCore)
+shine_add_test(TW2012NpcMerchantMenuTests TW2012012/NpcMerchantMenuTests.cpp ShineTW2012ZoneCore)
 
 shine_add_test(
     TAW2009PacketContractTests
@@ -196,3 +196,5 @@ shine_add_test(
     ShineTW2012LoginCore
     ShineTW2012WorldCore
 )
+
+shine_add_test(Ara2016LoginPacketTests Ara2016/LoginPacketTests.cpp ShineProtocol)
