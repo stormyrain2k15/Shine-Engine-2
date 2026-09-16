@@ -188,3 +188,11 @@ shine_add_test(
     ShineTW2012LoginCore
     ShineTW2012WorldCore
 )
+
+shine_add_test(
+    TAW2009LiveCaptureRegressionTests
+    TAW2009/LiveCaptureRegressionTests.cpp
+    ShineProtocol
+    ShineTW2012LoginCore
+    ShineTW2012WorldCore
+)
