@@ -81,7 +81,7 @@ int main() {
         CHECK(accounts.last.username == "aqua2");
         CHECK(accounts.last.serial == "098f6bcd4621d373cade4e832627b4f6");
         CHECK(session.authenticated());
-        CHECK(session.account_id() == 77);
+        CHECK(session.accountId() == 77);
         CHECK(connection.sent.size() == sentBeforeLogin + 1);
 
         const auto loginAck = DecodeSent(connection.sent.back());
@@ -108,7 +108,7 @@ int main() {
         CHECK(accounts.last.username == "provider-user");
         CHECK(accounts.last.serial == "provider-token-field");
         CHECK(session.authenticated());
-        CHECK(session.account_id() == 88);
+        CHECK(session.accountId() == 88);
         CHECK(DecodeSent(connection.sent.back()).opcode == 0x0C0A);
     }
 
