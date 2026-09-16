@@ -42,9 +42,6 @@ int main() {
     namespace TAW = Shine::Protocol::TAW2009;
     namespace TW = Shine::Protocol::TW2012;
 
-    // Exact plaintext captured from the 2009-05-27 TAW client on 2026-09-15.
-    // Layout proven against Release TAW WorldManager:
-    // user[18] + validation:u16.
     const ByteVector capturedLoginWorld{
         0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
         0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x01,0x00};
@@ -63,16 +60,16 @@ int main() {
     CHECK(!TAW::ParseLoginWorldRequest(ByteVector(19, 0)).ok());
     CHECK(!TAW::ParseLoginWorldRequest(ByteVector(21, 0)).ok());
 
-    // Native TAW LOGIN_ACK is user[18] + later-style world-list body.
     const ByteVector worldListBody{
         0x01,
         0x00,
-        'S','w','e','e','t',' ','A','l','l','i','a','n','c','e',0x00,0x00,0x00,
+        'S','w','e','e','t',' ','A','l','l','i','a','n','c','e',0x00,0x00,
         static_cast<Byte>(TW::WorldStatus::Low)};
+    CHECK(worldListBody.size() == 19);
     auto loginAck = TAW::EncodeLoginAck("test", worldListBody);
     CHECK(loginAck.ok());
     if (loginAck.ok()) {
-        CHECK(loginAck.value().size() == 18 + worldListBody.size());
+        CHECK(loginAck.value().size() == 37);
         CHECK(loginAck.value()[0] == 't');
         CHECK(loginAck.value()[1] == 'e');
         CHECK(loginAck.value()[2] == 's');
@@ -85,9 +82,6 @@ int main() {
         CHECK(loginAck.value()[19] == 0);
     }
 
-    // The final word in 0x0C0C is the per-world validation slot, not
-    // the Login client handle. Use deliberately different values so this
-    // cannot regress unnoticed again.
     {
         using namespace Shine::TW2012;
         using namespace Shine::TW2012::Tests;
@@ -122,7 +116,7 @@ int main() {
         CHECK(!connection.closed);
         auto ack = DecodeSent(connection.sent.back());
         CHECK(ack.opcode == TAW::kLoginAckWire);
-        CHECK(ack.payload.size() == 18 + 1 + 18);
+        CHECK(ack.payload.size() == 37);
         if (ack.payload.size() == 37) {
             CHECK(ack.payload[0] == 't');
             CHECK(ack.payload[1] == 'e');
@@ -146,11 +140,8 @@ int main() {
         CHECK(transfers.lastClientHandle == 0x1234);
     }
 
-    // WorldManager consumes the TAW request by the same 18-byte identity and
-    // folded validation slot carried through WILLLOGIN, not by client handle.
     {
         namespace WM = Shine::TW2012::WorldManager;
-        WM::TransferRegistry transfers;
 
         std::uint32_t randState = 0x31415926U;
         const auto validation = TW::GenerateTransferValidation(1, randState);
@@ -161,7 +152,6 @@ int main() {
             .userId = TW::PackLoginUserId("test"),
             .validation = validation,
         };
-        CHECK(transfers.Add(stored));
 
         ByteVector requestBytes(20, 0);
         requestBytes[0] = 't';
@@ -170,21 +160,37 @@ int main() {
         requestBytes[3] = 't';
         requestBytes[18] = 0x01;
         requestBytes[19] = 0x00;
+
+        WM::TransferRegistry exactTransfers;
+        CHECK(exactTransfers.Add(stored));
         auto request = TAW::ParseLoginWorldRequest(requestBytes);
         CHECK(request.ok());
         if (request.ok()) {
             auto wrongValidation = request.value();
             wrongValidation.validation = 2;
-            CHECK(!transfers.Consume(wrongValidation).has_value());
-            CHECK(transfers.size() == 1);
+            CHECK(!exactTransfers.Consume(wrongValidation).has_value());
+            CHECK(exactTransfers.size() == 1);
 
             auto wrongUser = request.value();
             wrongUser.userId[0] = 'x';
-            CHECK(!transfers.Consume(wrongUser).has_value());
-            CHECK(transfers.size() == 1);
+            CHECK(!exactTransfers.Consume(wrongUser).has_value());
+            CHECK(exactTransfers.size() == 1);
 
-            CHECK(transfers.Consume(request.value()).value_or(0) == 3);
-            CHECK(transfers.size() == 0);
+            CHECK(exactTransfers.Consume(request.value()).value_or(0) == 3);
+            CHECK(exactTransfers.size() == 0);
+        }
+
+        WM::TransferRegistry normalizedTransfers;
+        normalizedTransfers.SetTAW2009CompactEnabled(true);
+        CHECK(normalizedTransfers.Add(stored));
+        auto normalized = TW::ParseLoginWorldRequest(requestBytes);
+        CHECK(normalized.ok());
+        if (normalized.ok()) {
+            CHECK(normalized.value().wireForm == TW::LoginWorldWireForm::TAW2009Validation);
+            CHECK(normalized.value().transferSlot == 1);
+            CHECK(normalized.value().userId == stored.userId);
+            CHECK(normalizedTransfers.Consume(normalized.value()).value_or(0) == 3);
+            CHECK(normalizedTransfers.size() == 0);
         }
     }
 
