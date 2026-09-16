@@ -29,9 +29,8 @@ inline constexpr std::size_t kLoginWorldPayloadSize =
 inline constexpr std::size_t kWorldSelectAckPayloadSize =
     1 + kWorldHostWidth + 2 + kWorldTransferGuidWidth;
 
-// CN/TW2012 native Login -> WorldManager handoff.
-inline constexpr OpcodeDef kWillLoginRequest = Define(0x030D); // wire 0x0C0D
-inline constexpr OpcodeDef kWillLoginAck = Define(0x030E);     // wire 0x0C0E
+inline constexpr OpcodeDef kWillLoginRequest = Define(0x030D);
+inline constexpr OpcodeDef kWillLoginAck = Define(0x030E);
 inline constexpr std::size_t kWillLoginUserIdWidth = 18;
 inline constexpr std::size_t kWillLoginValidationWidth = 64;
 inline constexpr std::size_t kWillLoginRequestPayloadSize = 89;
@@ -79,6 +78,7 @@ enum class LoginError : std::uint16_t {
 enum class LoginWorldWireForm : std::uint8_t {
     TW2012FullValidation,
     BK2006CompactSlot,
+    TAW2009Validation,
 };
 
 struct LoginWorldRequest {
