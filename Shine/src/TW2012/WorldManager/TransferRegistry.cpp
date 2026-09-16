@@ -40,21 +40,16 @@ bool TransferRegistry::MatchesBK2006Compact(
 bool TransferRegistry::MatchesTAW2009Compact(
     const WillLoginRequest& stored,
     const LoginWorldRequest& request) noexcept {
-    if (request.wireForm != LoginWorldWireForm::BK2006CompactSlot) return false;
-    if (stored.clientHandle != request.transferSlot) return false;
-    if (stored.userId[16] != 0 || stored.userId[17] != 0) return false;
-    return std::equal(
-        request.userId.begin(),
-        request.userId.begin() + 16,
-        stored.userId.begin());
+    if (request.wireForm != LoginWorldWireForm::TAW2009Validation) return false;
+    if (FoldTransferValidation(stored.validation) != request.transferSlot) return false;
+    return stored.userId == request.userId;
 }
 
 bool TransferRegistry::MatchesTAW2009(
     const WillLoginRequest& stored,
     const Protocol::TAW2009::LoginWorldRequest& request) noexcept {
-    if (stored.clientHandle != request.clientHandle) return false;
-    if (stored.userId[16] != 0 || stored.userId[17] != 0) return false;
-    return std::equal(request.userId.begin(), request.userId.end(), stored.userId.begin());
+    if (FoldTransferValidation(stored.validation) != request.validation) return false;
+    return stored.userId == request.userId;
 }
 
 bool TransferRegistry::MatchesShine2005(
@@ -91,22 +86,23 @@ std::optional<std::uint32_t> TransferRegistry::Find(
 
 std::optional<std::uint32_t> TransferRegistry::Consume(
     const LoginWorldRequest& request) {
-    if (request.wireForm == LoginWorldWireForm::BK2006CompactSlot) {
-        std::lock_guard lock(mutex_);
-
-        if (taw2009CompactEnabled_) {
-            for (auto& stored : transfers_) {
-                if (!stored || !MatchesTAW2009Compact(*stored, request)) continue;
-                const auto userNo = stored->userNo;
-                stored.reset();
-                return userNo;
-            }
+    if (request.wireForm == LoginWorldWireForm::TAW2009Validation) {
+        if (!taw2009CompactEnabled_ || request.transferSlot >= kWorldTransferSlotCount) {
             return std::nullopt;
         }
+        std::lock_guard lock(mutex_);
+        auto& stored = transfers_[request.transferSlot];
+        if (!stored || !MatchesTAW2009Compact(*stored, request)) return std::nullopt;
+        const auto userNo = stored->userNo;
+        stored.reset();
+        return userNo;
+    }
 
+    if (request.wireForm == LoginWorldWireForm::BK2006CompactSlot) {
         if (!bk2006CompactEnabled_ || request.transferSlot >= kWorldTransferSlotCount) {
             return std::nullopt;
         }
+        std::lock_guard lock(mutex_);
         auto& stored = transfers_[request.transferSlot];
         if (!stored || !MatchesBK2006Compact(*stored, request)) return std::nullopt;
 
@@ -129,15 +125,15 @@ std::optional<std::uint32_t> TransferRegistry::Consume(
 
 std::optional<std::uint32_t> TransferRegistry::Consume(
     const Protocol::TAW2009::LoginWorldRequest& request) {
-    std::lock_guard lock(mutex_);
-    for (auto& stored : transfers_) {
-        if (!stored || !MatchesTAW2009(*stored, request)) continue;
+    if (request.validation >= kWorldTransferSlotCount) return std::nullopt;
 
-        const auto userNo = stored->userNo;
-        stored.reset();
-        return userNo;
-    }
-    return std::nullopt;
+    std::lock_guard lock(mutex_);
+    auto& stored = transfers_[request.validation];
+    if (!stored || !MatchesTAW2009(*stored, request)) return std::nullopt;
+
+    const auto userNo = stored->userNo;
+    stored.reset();
+    return userNo;
 }
 
 std::optional<std::uint32_t> TransferRegistry::Consume(
