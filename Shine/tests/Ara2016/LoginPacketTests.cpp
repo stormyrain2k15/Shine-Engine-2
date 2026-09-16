@@ -77,5 +77,35 @@ int main() {
     CHECK(!ARA::IsLowerHexMd5("098f6bcd4621d373cade4e832627b4f"));
     CHECK(!ARA::IsLowerHexMd5("098f6bcd4621d373cade4e832627b4fg"));
 
+    static_assert(ARA::kXTrapRequestWire == 0x0C04);
+    static_assert(ARA::kXTrapAckWire == 0x0C05);
+    static_assert(ARA::kAraXTrapPayloadSize == 30);
+    static_assert(ARA::kAraXTrapClientKeySize == 29);
+
+    const ByteVector nativeXTrap{
+        0x1D,
+        '3','3','B','5','4','3','B','0','C','A','6','E','7','C','4','1',
+        'E','5','D','1','D','0','6','5','1','3','0','7',0x00};
+    const auto xtrap = ARA::ParseXTrapRequest(nativeXTrap);
+    CHECK(xtrap.ok());
+    if (xtrap.ok()) {
+        CHECK(xtrap.value().clientKeyLength == 0x1D);
+        CHECK(xtrap.value().clientKey == "33B543B0CA6E7C41E5D1D0651307");
+    }
+
+    auto shortXTrap = nativeXTrap;
+    shortXTrap.pop_back();
+    CHECK(!ARA::ParseXTrapRequest(shortXTrap).ok());
+
+    auto badLengthXTrap = nativeXTrap;
+    badLengthXTrap[0] = 0x1C;
+    CHECK(!ARA::ParseXTrapRequest(badLengthXTrap).ok());
+
+    auto missingNulXTrap = nativeXTrap;
+    missingNulXTrap.back() = 'X';
+    CHECK(!ARA::ParseXTrapRequest(missingNulXTrap).ok());
+
+    CHECK(ARA::EncodeXTrapAck() == ByteVector({0x01}));
+
     return FinishTests("Ara2016LoginPacketTests");
 }
