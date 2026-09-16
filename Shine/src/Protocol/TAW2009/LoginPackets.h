@@ -55,7 +55,7 @@ struct LoginWorldRequest {
 [[nodiscard]] inline std::array<Byte, kLoginWorldUserIdWidth> PackLoginUserId(
     std::string_view userId) {
     std::array<Byte, kLoginWorldUserIdWidth> packed{};
-    const auto count = std::min(userId.size(), packed.size());
+    const auto count = (std::min)(userId.size(), packed.size());
     for (std::size_t i = 0; i < count; ++i) {
         packed[i] = static_cast<Byte>(static_cast<unsigned char>(userId[i]));
     }
