@@ -16,8 +16,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,14 +44,24 @@ Shine::ByteVector AraVersionPayload(std::string_view stamp, Shine::Byte tail = 0
     return payload;
 }
 
-std::string HexBytes(Shine::ByteView bytes) {
-    std::ostringstream text;
-    text << std::hex << std::uppercase << std::setfill('0');
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-        if (i != 0) text << '-';
-        text << std::setw(2) << static_cast<unsigned>(bytes[i]);
-    }
-    return text.str();
+void PutAraField(Shine::ByteVector& payload,
+                 std::size_t offset,
+                 std::size_t width,
+                 std::string_view value) {
+    CHECK(value.size() < width);
+    const auto count = (std::min)(value.size(), width - 1);
+    std::copy_n(value.begin(), count, payload.begin() + static_cast<std::ptrdiff_t>(offset));
+}
+
+Shine::ByteVector AraUsLoginPayload(
+    std::string_view user,
+    std::string_view passwordField,
+    std::string_view spawnApps) {
+    Shine::ByteVector payload(ARA::kUsLoginPayloadSize, 0);
+    PutAraField(payload, ARA::kUsUserNameOffset, ARA::kUsUserNameWidth, user);
+    PutAraField(payload, ARA::kUsPasswordFieldOffset, ARA::kUsPasswordFieldWidth, passwordField);
+    PutAraField(payload, ARA::kUsSpawnAppsOffset, ARA::kUsSpawnAppsWidth, spawnApps);
+    return payload;
 }
 }
 
@@ -114,11 +122,10 @@ int main() {
             return line == "Ara 2016 build accepted version=20160118121313";
         }));
 
-        ByteVector regional(ARA::kRegionalLoginPayloadSize);
-        for (std::size_t i = 0; i < regional.size(); ++i) {
-            regional[i] = static_cast<Byte>(i & 0xFFU);
-        }
-        const auto regionalHex = HexBytes(regional);
+        const auto regional = AraUsLoginPayload(
+            "aqua2",
+            "098f6bcd4621d373cade4e832627b4f6",
+            "Original");
         const auto sentBeforeCapture = connection.sent.size();
         session.OnFrame(Protocol::Frame{ARA::kRegionalLoginRequestWire, regional});
 
@@ -126,8 +133,32 @@ int main() {
         CHECK(accounts.calls == 0);
         CHECK(!session.authenticated());
         CHECK(connection.sent.size() == sentBeforeCapture);
-        CHECK(std::any_of(logs.begin(), logs.end(), [&](const std::string& line) {
-            return line == "ARA2016 REGIONAL LOGIN CAPTURE payload=316 plaintext=" + regionalHex;
+        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
+            return line == "ARA2016 US LOGIN decoded user=aqua2 spawnapps=Original auth_field=md5";
+        }));
+    }
+
+    {
+        TWTests::FakeConnection connection;
+        TWTests::FakeAccountRepository accounts;
+        auto worlds = AraWorlds();
+        std::vector<std::string> logs;
+        Login::Session session(connection, accounts, worlds, 291,
+            [&](const std::string& line) { logs.push_back(line); });
+        session.OnConnected();
+        session.OnFrame(Protocol::Frame{
+            ARA::kClientVersionCheckWire,
+            AraVersionPayload(ARA::kExpectedBuildStamp)});
+        const auto sentBeforeCapture = connection.sent.size();
+        session.OnFrame(Protocol::Frame{
+            ARA::kRegionalLoginRequestWire,
+            AraUsLoginPayload("token-user", "provider-token-field", "Original")});
+
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 0);
+        CHECK(connection.sent.size() == sentBeforeCapture);
+        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
+            return line == "ARA2016 US LOGIN decoded user=token-user spawnapps=Original auth_field=provider";
         }));
     }
 
