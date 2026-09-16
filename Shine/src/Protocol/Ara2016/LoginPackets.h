@@ -12,12 +12,16 @@
 
 namespace Shine::Protocol::Ara2016 {
 
+inline constexpr std::uint16_t kXTrapRequestWire = 0x0C04;
+inline constexpr std::uint16_t kXTrapAckWire = 0x0C05;
 inline constexpr std::uint16_t kClientVersionCheckWire = 0x0C65;
 inline constexpr std::uint16_t kClientWrongVersionAckWire = 0x0C66;
 inline constexpr std::uint16_t kClientRightVersionAckWire = 0x0C67;
 inline constexpr std::uint16_t kRegionalLoginRequestWire = 0x0C68;
 inline constexpr std::uint16_t kUsLoginRequestWire = kRegionalLoginRequestWire;
 
+inline constexpr std::size_t kAraXTrapClientKeySize = 29;
+inline constexpr std::size_t kAraXTrapPayloadSize = 1 + kAraXTrapClientKeySize;
 inline constexpr std::size_t kVersionCheckPayloadSize = 64;
 inline constexpr std::size_t kRegionalLoginPayloadSize = 316;
 inline constexpr std::size_t kUsLoginPayloadSize = kRegionalLoginPayloadSize;
@@ -35,6 +39,11 @@ inline constexpr std::string_view kClientPeTimestampUtc = "2016-01-18T03:16:33Z"
 static_assert(kUsUserNameOffset + kUsUserNameWidth == kUsPasswordFieldOffset);
 static_assert(kUsPasswordFieldOffset + kUsPasswordFieldWidth == kUsSpawnAppsOffset);
 static_assert(kUsSpawnAppsOffset + kUsSpawnAppsWidth == kUsLoginPayloadSize);
+
+struct XTrapRequest {
+    Byte clientKeyLength{};
+    std::string clientKey;
+};
 
 struct VersionCheckRequest {
     std::string buildStamp;
@@ -66,6 +75,38 @@ struct UsLoginRequest {
     if (value.size() != 32) return false;
     return std::all_of(value.begin(), value.end(), [](char ch) {
         return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+    });
+}
+
+[[nodiscard]] inline Result<XTrapRequest> ParseXTrapRequest(ByteView payload) {
+    if (payload.size() != kAraXTrapPayloadSize) {
+        return Result<XTrapRequest>::Failure(
+            "Ara 2016 XTrap payload must be exactly 30 bytes");
+    }
+    if (payload[0] != kAraXTrapClientKeySize) {
+        return Result<XTrapRequest>::Failure(
+            "Ara 2016 XTrap key length must be exactly 29 bytes including NUL");
+    }
+    if (payload.back() != 0) {
+        return Result<XTrapRequest>::Failure(
+            "Ara 2016 XTrap key must be NUL terminated");
+    }
+    const auto keyBegin = payload.begin() + 1;
+    const auto keyEnd = payload.end() - 1;
+    if (std::find(keyBegin, keyEnd, static_cast<Byte>(0)) != keyEnd) {
+        return Result<XTrapRequest>::Failure(
+            "Ara 2016 XTrap key contains an embedded NUL");
+    }
+
+    std::string clientKey;
+    clientKey.reserve(static_cast<std::size_t>(keyEnd - keyBegin));
+    for (auto it = keyBegin; it != keyEnd; ++it) {
+        clientKey.push_back(static_cast<char>(*it));
+    }
+
+    return Result<XTrapRequest>::Success(XTrapRequest{
+        .clientKeyLength = payload[0],
+        .clientKey = std::move(clientKey),
     });
 }
 
@@ -107,6 +148,10 @@ struct UsLoginRequest {
             kUsPasswordFieldWidth),
         .spawnApps = ReadFixedBytes(payload, kUsSpawnAppsOffset, kUsSpawnAppsWidth),
     });
+}
+
+[[nodiscard]] inline ByteVector EncodeXTrapAck() {
+    return ByteVector{0x01};
 }
 
 [[nodiscard]] inline ByteVector EncodeRightVersionAck() {
