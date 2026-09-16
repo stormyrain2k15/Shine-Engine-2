@@ -198,3 +198,9 @@ shine_add_test(
 )
 
 shine_add_test(Ara2016LoginPacketTests Ara2016/LoginPacketTests.cpp ShineProtocol)
+shine_add_test(
+    Ara2016LoginSessionTests
+    Ara2016/LoginSessionTests.cpp
+    ShineProtocol
+    ShineTW2012LoginCore
+)
