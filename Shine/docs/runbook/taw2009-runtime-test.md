@@ -14,17 +14,22 @@ Do not identify this pre-2010 client from the Login security/version-gate value.
 
 ## Locked TAW wire contracts
 
+The first live 2009-client run exposed two additional native-era details. They were cross-checked against the Release TAW Login and WorldManager binaries before this checkpoint was rebuilt.
+
 - Login `0x0C06`: 34-byte payload = `user[18] + password[16]`
+- Login `0x0C0A`: `user[18] + numWorld:u8 + WorldInfo[numWorld]`
+- `WorldInfo`: 18 bytes = `worldNo:u8 + worldName[16] + worldStatus:u8`
 - Login world-select request `0x0C0B`
-- Login world-select ACK `0x0C0C`: 21-byte payload carrying the native client handle
-- WorldManager `0x0C0F`: 18-byte compact handoff
+- Login world-select ACK `0x0C0C`: 21 bytes = `status:u8 + host[16] + port:u16 + validation:u16`
+- The final `validation` word is the per-world rolling slot in range `0..2047`; it is not the Login client handle.
+- WorldManager `0x0C0F`: 20 bytes = `user[18] + validation:u16`
 - WorldManager `0x0C14`: `3 + avatar_count * 117`, maximum four avatars
 - Character select request/ACK stays on the established `0x1001 -> 0x1003` path
 - Zone `0x1801`: legacy 18-byte MAP_LOGIN with no TW2012 SHN checksum block
 - Zone `0x1802`: 238-byte MAP_LOGIN_ACK
 - Zone `0x1803`: MAP_LOGINCOMPLETE
 
-The TAW 18-byte WorldManager request is matched to the native Login `WILLLOGIN` record by client handle plus user ID. It is not treated as the Bright Kingdom folded-validation slot even though both generations use an 18-byte wire packet.
+The reconstructed Login-to-WorldManager S2S path may continue to use the normalized 64-byte validation internally. For a TAW client, the wire-visible validation is `FoldTransferValidation(validation)`, which reproduces the native per-world 11-bit slot. WorldManager matches the client request by all 18 user bytes plus that validation slot.
 
 ## Start order
 
@@ -47,8 +52,9 @@ A successful build or unit test is not the completion condition. Capture the ser
 Useful proof lines include:
 
 - `TAW 2009 login request user=...`
-- `TAW 2009 world selected ... handle=...`
+- `TAW 2009 world selected ... validation=...`
 - WorldManager startup showing `client profile: taw2009`
+- WorldManager `CLIENT REQ opcode=0x0C0F payload=20`
 - `LOGINWORLD_ACK ... client_profile=taw2009`
 - Zone `CLIENT REQ opcode=0x1801 payload=18`
 - Zone `MAP_LOGIN_REQ ... checksum_bytes=0`
