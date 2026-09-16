@@ -153,12 +153,19 @@ void Session::HandleAra2016VersionCheck(const Protocol::Frame& frame) {
 }
 
 void Session::CaptureAra2016RegionalLogin(const Protocol::Frame& frame) {
-    if (frame.payload.size() != Protocol::Ara2016::kRegionalLoginPayloadSize) {
-        CloseProtocol("malformed Ara 2016 regional login payload");
+    const auto parsed = Protocol::Ara2016::ParseUsLoginRequest(frame.payload);
+    if (!parsed.ok()) {
+        CloseProtocol("malformed Ara 2016 US login payload");
         return;
     }
 
-    Log("ARA2016 REGIONAL LOGIN CAPTURE payload=316 plaintext=" + HexBytes(frame.payload));
+    const auto& request = parsed.value();
+    const auto authField = Protocol::Ara2016::IsLowerHexMd5(request.passwordField)
+        ? "md5"
+        : "provider";
+    Log("ARA2016 US LOGIN decoded user=" + request.userName +
+        " spawnapps=" + request.spawnApps +
+        " auth_field=" + authField);
 }
 
 void Session::HandleLogin(const Protocol::Frame& frame) {
