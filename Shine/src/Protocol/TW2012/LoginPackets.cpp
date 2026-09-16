@@ -1,5 +1,6 @@
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/BK2006/LoginPackets.h"
+#include "Protocol/TAW2009/LoginPackets.h"
 #include "Protocol/TW2012/XorCipher.h"
 
 #include <algorithm>
@@ -106,9 +107,20 @@ Result<LoginWorldRequest> ParseLoginWorldRequest(ByteView payload) {
         return Result<LoginWorldRequest>::Success(request);
     }
 
+    if (payload.size() == Protocol::TAW2009::kLoginWorldPayloadSize) {
+        auto taw = Protocol::TAW2009::ParseLoginWorldRequest(payload);
+        if (!taw.ok()) return Result<LoginWorldRequest>::Failure(taw.error());
+
+        LoginWorldRequest request;
+        request.wireForm = LoginWorldWireForm::TAW2009Validation;
+        std::copy(taw.value().userId.begin(), taw.value().userId.end(), request.userId.begin());
+        request.transferSlot = taw.value().validation;
+        return Result<LoginWorldRequest>::Success(request);
+    }
+
     if (payload.size() != kLoginWorldPayloadSize) {
         return Result<LoginWorldRequest>::Failure(
-            "LOGINWORLD payload must be TW2012 82 bytes or BK2006 18 bytes");
+            "LOGINWORLD payload must be TW2012 82 bytes, TAW2009 20 bytes, or BK2006 18 bytes");
     }
 
     LoginWorldRequest request;
