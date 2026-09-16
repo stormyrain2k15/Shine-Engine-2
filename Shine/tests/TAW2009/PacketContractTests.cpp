@@ -63,6 +63,13 @@ Shine::ByteVector AraUsLoginPayload(
     PutAraField(payload, ARA::kUsSpawnAppsOffset, ARA::kUsSpawnAppsWidth, spawnApps);
     return payload;
 }
+
+Shine::ByteVector AraXTrapPayload() {
+    return Shine::ByteVector{
+        0x1D,
+        '3','3','B','5','4','3','B','0','C','A','6','E','7','C','4','1',
+        'E','5','D','1','D','0','6','5','1','3','0','7',0x00};
+}
 }
 
 int main() {
@@ -136,6 +143,18 @@ int main() {
         CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
             return line == "ARA2016 US LOGIN decoded user=aqua2 spawnapps=Original auth_field=md5";
         }));
+
+        session.OnFrame(Protocol::Frame{ARA::kXTrapRequestWire, AraXTrapPayload()});
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 0);
+        CHECK(!session.authenticated());
+        CHECK(connection.sent.size() == sentBeforeCapture + 1);
+        const auto xtrapAck = DecodeSent(connection.sent.back());
+        CHECK(xtrapAck.opcode == ARA::kXTrapAckWire);
+        CHECK(xtrapAck.payload == ByteVector({0x01}));
+        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
+            return line == "Ara 2016 XTrap request acknowledged key_bytes=29";
+        }));
     }
 
     {
@@ -160,6 +179,24 @@ int main() {
         CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
             return line == "ARA2016 US LOGIN decoded user=token-user spawnapps=Original auth_field=provider";
         }));
+    }
+
+    {
+        TWTests::FakeConnection connection;
+        TWTests::FakeAccountRepository accounts;
+        auto worlds = AraWorlds();
+        Login::Session session(connection, accounts, worlds, 291);
+        session.OnConnected();
+        session.OnFrame(Protocol::Frame{
+            ARA::kClientVersionCheckWire,
+            AraVersionPayload(ARA::kExpectedBuildStamp)});
+        auto malformed = AraXTrapPayload();
+        malformed[0] = 0x1C;
+        const auto sentBefore = connection.sent.size();
+        session.OnFrame(Protocol::Frame{ARA::kXTrapRequestWire, malformed});
+        CHECK(connection.closed);
+        CHECK(accounts.calls == 0);
+        CHECK(connection.sent.size() == sentBefore);
     }
 
     {
