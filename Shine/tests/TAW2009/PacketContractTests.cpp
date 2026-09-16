@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "Protocol/Ara2016/LoginPackets.h"
 #include "Protocol/TAW2009/AvatarPackets.h"
 #include "Protocol/TAW2009/LoginPackets.h"
 #include "Protocol/TAW2009/ZonePackets.h"
@@ -15,9 +16,17 @@
 
 int main() {
     using namespace Shine;
+    namespace ARA = Shine::Protocol::Ara2016;
     namespace TAW = Shine::Protocol::TAW2009;
     namespace TW = Shine::Protocol::TW2012;
     namespace WM = Shine::TW2012::WorldManager;
+
+    static_assert(ARA::kClientVersionCheckWire == 0x0C65);
+    static_assert(ARA::kClientWrongVersionAckWire == 0x0C66);
+    static_assert(ARA::kClientRightVersionAckWire == 0x0C67);
+    static_assert(ARA::kRegionalLoginRequestWire == 0x0C68);
+    static_assert(ARA::kVersionCheckPayloadSize == 64);
+    static_assert(ARA::kRegionalLoginPayloadSize == 316);
 
     static_assert(TAW::kLoginRequestWire == 0x0C06);
     static_assert(TAW::kLoginFailAckWire == 0x0C09);
