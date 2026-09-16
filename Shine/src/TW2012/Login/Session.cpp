@@ -167,9 +167,6 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
         Log("TW2012 login request user=" + identity.username);
     }
 
-    // Preserve the compiled TW2012 compatibility path until credential cleanup
-    // is recovered separately. The effective authenticated userid is therefore
-    // the same buffer carried into native WILLLOGIN.
     identity.username = "test";
     identity.serial = "test";
 
@@ -177,15 +174,26 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
 
     if (result.status == AuthStatus::Accepted) {
         const auto liveWorlds = worlds_.snapshot();
-        auto payload = EncodeWorldListPayload(liveWorlds);
-        if (!payload.ok()) {
+        auto worldListPayload = EncodeWorldListPayload(liveWorlds);
+        if (!worldListPayload.ok()) {
             CloseProtocol("configured world list cannot be encoded");
             return;
         }
+
+        ByteVector payload = std::move(worldListPayload).value();
+        if (clientGeneration_ == ClientGeneration::TAW2009) {
+            auto tawPayload = Protocol::TAW2009::EncodeLoginAck(identity.username, payload);
+            if (!tawPayload.ok()) {
+                CloseProtocol("TAW 2009 login ACK cannot be encoded");
+                return;
+            }
+            payload = std::move(tawPayload).value();
+        }
+
         const auto ackOpcode = clientGeneration_ == ClientGeneration::Shine2005
             ? Protocol::Shine2005::kLoginAckWire
             : kLoginAck.wire;
-        if (SendFrame(ackOpcode, std::move(payload).value())) {
+        if (SendFrame(ackOpcode, std::move(payload))) {
             accountId_ = result.accountId;
             authenticatedUserId_ = identity.username;
             authenticated_ = true;
@@ -272,11 +280,16 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
     }
 
     if (clientGeneration_ == ClientGeneration::TAW2009) {
+        const auto validationSlot = FoldTransferValidation(*validation);
+        if (validationSlot >= kWorldTransferSlotCount) {
+            CloseProtocol("TAW 2009 world validation slot is out of range");
+            return;
+        }
         auto payload = Protocol::TAW2009::EncodeWorldSelectAck(
             static_cast<Byte>(endpoint->status),
             endpoint->host,
             endpoint->playerPort,
-            clientHandle_);
+            validationSlot);
         if (!payload.ok()) {
             CloseProtocol("TAW 2009 world endpoint cannot be encoded");
             return;
@@ -284,7 +297,7 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         if (SendFrame(Protocol::TAW2009::kWorldSelectAckWire, std::move(payload).value())) {
             Log("TAW 2009 world selected id=" + std::to_string(worldId) +
                 " transfer=" + endpoint->host + ':' + std::to_string(endpoint->playerPort) +
-                " handle=" + std::to_string(clientHandle_));
+                " validation=" + std::to_string(validationSlot));
         }
         return;
     }
