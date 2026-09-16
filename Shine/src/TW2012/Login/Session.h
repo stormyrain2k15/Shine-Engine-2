@@ -36,11 +36,14 @@ private:
     enum class ClientGeneration {
         Unknown,
         TW2012,
+        Ara2016,
         TAW2009,
         BrightKingdom2006,
         Shine2005,
     };
 
+    void HandleAra2016VersionCheck(const Protocol::Frame& frame);
+    void CaptureAra2016RegionalLogin(const Protocol::Frame& frame);
     void HandleLogin(const Protocol::Frame& frame);
     void HandleWorldSelect(const Protocol::Frame& frame);
     void SendWorldList(std::uint16_t opcode);

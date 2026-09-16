@@ -1,18 +1,61 @@
 #include "TestSupport.h"
 #include "Protocol/Ara2016/LoginPackets.h"
+#include "Protocol/FrameCodec.h"
 #include "Protocol/TAW2009/AvatarPackets.h"
 #include "Protocol/TAW2009/LoginPackets.h"
 #include "Protocol/TAW2009/ZonePackets.h"
 #include "Protocol/TW2012/Opcodes.h"
 #include "Protocol/TW2012/ZonePackets.h"
+#include "TW2012/Login/Session.h"
 #include "TW2012/WorldManager/ClientProfileBridge.h"
 #include "TW2012/WorldManager/Config.h"
+#include "TW2012/FakeAccountRepository.h"
+#include "TW2012/FakeConnection.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+namespace ARA = Shine::Protocol::Ara2016;
+namespace TW = Shine::Protocol::TW2012;
+namespace Login = Shine::TW2012::Login;
+namespace TWTests = Shine::TW2012::Tests;
+
+Shine::Protocol::Frame DecodeSent(const Shine::ByteVector& bytes) {
+    auto decoded = Shine::Protocol::DecodeFrame(bytes);
+    CHECK(decoded.ok());
+    return decoded.ok() ? decoded.value() : Shine::Protocol::Frame{};
+}
+
+Login::WorldDirectory AraWorlds() {
+    return Login::WorldDirectory({TW::WorldEntry{0, "Sweet Alliance", TW::WorldStatus::Empty}});
+}
+
+Shine::ByteVector AraVersionPayload(std::string_view stamp, Shine::Byte tail = 0xA5) {
+    Shine::ByteVector payload(ARA::kVersionCheckPayloadSize, tail);
+    CHECK(stamp.size() + 1 <= payload.size());
+    std::copy(stamp.begin(), stamp.end(), payload.begin());
+    payload[stamp.size()] = 0;
+    return payload;
+}
+
+std::string HexBytes(Shine::ByteView bytes) {
+    std::ostringstream text;
+    text << std::hex << std::uppercase << std::setfill('0');
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (i != 0) text << '-';
+        text << std::setw(2) << static_cast<unsigned>(bytes[i]);
+    }
+    return text.str();
+}
+}
 
 int main() {
     using namespace Shine;
@@ -27,6 +70,103 @@ int main() {
     static_assert(ARA::kRegionalLoginRequestWire == 0x0C68);
     static_assert(ARA::kVersionCheckPayloadSize == 64);
     static_assert(ARA::kRegionalLoginPayloadSize == 316);
+
+    {
+        const auto payload = AraVersionPayload(ARA::kExpectedBuildStamp, 0xCD);
+        const auto parsed = ARA::ParseVersionCheckRequest(payload);
+        CHECK(parsed.ok());
+        if (parsed.ok()) CHECK(parsed.value().buildStamp == ARA::kExpectedBuildStamp);
+
+        auto shortPayload = payload;
+        shortPayload.pop_back();
+        CHECK(!ARA::ParseVersionCheckRequest(shortPayload).ok());
+
+        auto longPayload = payload;
+        longPayload.push_back(0);
+        CHECK(!ARA::ParseVersionCheckRequest(longPayload).ok());
+
+        ByteVector unterminated(ARA::kVersionCheckPayloadSize, '1');
+        CHECK(!ARA::ParseVersionCheckRequest(unterminated).ok());
+    }
+
+    {
+        TWTests::FakeConnection connection;
+        TWTests::FakeAccountRepository accounts;
+        auto worlds = AraWorlds();
+        std::vector<std::string> logs;
+        Login::Session session(connection, accounts, worlds, 291,
+            [&](const std::string& line) { logs.push_back(line); });
+        session.OnConnected();
+        const auto sentBefore = connection.sent.size();
+
+        session.OnFrame(Protocol::Frame{
+            ARA::kClientVersionCheckWire,
+            AraVersionPayload(ARA::kExpectedBuildStamp, 0xF8)});
+
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 0);
+        CHECK(!session.authenticated());
+        CHECK(connection.sent.size() == sentBefore + 1);
+        const auto ack = DecodeSent(connection.sent.back());
+        CHECK(ack.opcode == ARA::kClientRightVersionAckWire);
+        CHECK(ack.payload == ByteVector({0}));
+        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
+            return line == "Ara 2016 build accepted version=20160118121313";
+        }));
+
+        ByteVector regional(ARA::kRegionalLoginPayloadSize);
+        for (std::size_t i = 0; i < regional.size(); ++i) {
+            regional[i] = static_cast<Byte>(i & 0xFFU);
+        }
+        const auto regionalHex = HexBytes(regional);
+        const auto sentBeforeCapture = connection.sent.size();
+        session.OnFrame(Protocol::Frame{ARA::kRegionalLoginRequestWire, regional});
+
+        CHECK(!connection.closed);
+        CHECK(accounts.calls == 0);
+        CHECK(!session.authenticated());
+        CHECK(connection.sent.size() == sentBeforeCapture);
+        CHECK(std::any_of(logs.begin(), logs.end(), [&](const std::string& line) {
+            return line == "ARA2016 REGIONAL LOGIN CAPTURE payload=316 plaintext=" + regionalHex;
+        }));
+    }
+
+    {
+        TWTests::FakeConnection connection;
+        TWTests::FakeAccountRepository accounts;
+        auto worlds = AraWorlds();
+        Login::Session session(connection, accounts, worlds, 291);
+        session.OnConnected();
+        session.OnFrame(Protocol::Frame{ARA::kClientVersionCheckWire, ByteVector(63, 0)});
+        CHECK(connection.closed);
+        CHECK(accounts.calls == 0);
+    }
+
+    {
+        TWTests::FakeConnection connection;
+        TWTests::FakeAccountRepository accounts;
+        auto worlds = AraWorlds();
+        Login::Session session(connection, accounts, worlds, 291);
+        session.OnConnected();
+        session.OnFrame(Protocol::Frame{
+            ARA::kClientVersionCheckWire,
+            AraVersionPayload("20160118121314", 0x7E)});
+        CHECK(connection.closed);
+        CHECK(accounts.calls == 0);
+    }
+
+    {
+        TWTests::FakeConnection connection;
+        TWTests::FakeAccountRepository accounts;
+        auto worlds = AraWorlds();
+        Login::Session session(connection, accounts, worlds, 291);
+        session.OnConnected();
+        session.OnFrame(Protocol::Frame{TW::kVersionRequest.wire, {0x12, 0x34}});
+        CHECK(!connection.closed);
+        const auto ack = DecodeSent(connection.sent.back());
+        CHECK(ack.opcode == TW::kVersionAllowedAck.wire);
+        CHECK(ack.payload == ByteVector({1, 0}));
+    }
 
     static_assert(TAW::kLoginRequestWire == 0x0C06);
     static_assert(TAW::kLoginFailAckWire == 0x0C09);

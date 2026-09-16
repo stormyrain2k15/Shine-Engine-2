@@ -1,5 +1,6 @@
 #include "TW2012/Login/Session.h"
 
+#include "Protocol/Ara2016/LoginPackets.h"
 #include "Protocol/BK2006/LoginPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/Shine2005/LoginPackets.h"
@@ -88,6 +89,15 @@ void Session::OnFrame(const Protocol::Frame& frame) {
         return;
     }
 
+    if (frame.opcode == Protocol::Ara2016::kClientVersionCheckWire) {
+        HandleAra2016VersionCheck(frame);
+        return;
+    }
+    if (clientGeneration_ == ClientGeneration::Ara2016 &&
+        frame.opcode == Protocol::Ara2016::kRegionalLoginRequestWire) {
+        CaptureAra2016RegionalLogin(frame);
+        return;
+    }
     if (frame.opcode == kVersionRequest.wire) {
         if (SendFrame(kVersionAllowedAck.wire, EncodeAllowed(true))) Log("version accepted");
         return;
@@ -119,6 +129,36 @@ void Session::OnFrame(const Protocol::Frame& frame) {
     text << "unhandled TW2012 opcode 0x" << std::hex << std::uppercase
          << static_cast<unsigned>(frame.opcode);
     Log(text.str());
+}
+
+void Session::HandleAra2016VersionCheck(const Protocol::Frame& frame) {
+    const auto parsed = Protocol::Ara2016::ParseVersionCheckRequest(frame.payload);
+    if (!parsed.ok()) {
+        CloseProtocol("malformed Ara 2016 client version payload");
+        return;
+    }
+
+    const std::string expected(Protocol::Ara2016::kExpectedBuildStamp);
+    if (parsed.value().buildStamp != expected) {
+        CloseProtocol("Ara 2016 build stamp mismatch: " + parsed.value().buildStamp);
+        return;
+    }
+
+    clientGeneration_ = ClientGeneration::Ara2016;
+    if (SendFrame(
+            Protocol::Ara2016::kClientRightVersionAckWire,
+            Protocol::Ara2016::EncodeRightVersionAck())) {
+        Log("Ara 2016 build accepted version=" + expected);
+    }
+}
+
+void Session::CaptureAra2016RegionalLogin(const Protocol::Frame& frame) {
+    if (frame.payload.size() != Protocol::Ara2016::kRegionalLoginPayloadSize) {
+        CloseProtocol("malformed Ara 2016 regional login payload");
+        return;
+    }
+
+    Log("ARA2016 REGIONAL LOGIN CAPTURE payload=316 plaintext=" + HexBytes(frame.payload));
 }
 
 void Session::HandleLogin(const Protocol::Frame& frame) {

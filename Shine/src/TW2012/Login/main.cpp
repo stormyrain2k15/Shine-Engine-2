@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
             argc > 1 ? std::filesystem::path(argv[1])
                      : std::filesystem::path("config/tw2012-login.toml");
 
-        std::cerr << "[tw2012-login-build] RWM-TAW2009-NATIVE-HANDOFF-20\n" << std::flush;
+        std::cerr << "[tw2012-login-build] RWM-ARA2016-VERSION-CAPTURE-1\n" << std::flush;
         auto loaded = Shine::TW2012::Login::LoadConfig(configPath);
         if (!loaded.ok()) {
             std::cerr << "TW2012 Login configuration error: " << loaded.error() << '\n';
