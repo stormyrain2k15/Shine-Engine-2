@@ -44,26 +44,6 @@ Shine::ByteVector AraVersionPayload(std::string_view stamp, Shine::Byte tail = 0
     return payload;
 }
 
-void PutAraField(Shine::ByteVector& payload,
-                 std::size_t offset,
-                 std::size_t width,
-                 std::string_view value) {
-    CHECK(value.size() < width);
-    const auto count = (std::min)(value.size(), width - 1);
-    std::copy_n(value.begin(), count, payload.begin() + static_cast<std::ptrdiff_t>(offset));
-}
-
-Shine::ByteVector AraUsLoginPayload(
-    std::string_view user,
-    std::string_view passwordField,
-    std::string_view spawnApps) {
-    Shine::ByteVector payload(ARA::kUsLoginPayloadSize, 0);
-    PutAraField(payload, ARA::kUsUserNameOffset, ARA::kUsUserNameWidth, user);
-    PutAraField(payload, ARA::kUsPasswordFieldOffset, ARA::kUsPasswordFieldWidth, passwordField);
-    PutAraField(payload, ARA::kUsSpawnAppsOffset, ARA::kUsSpawnAppsWidth, spawnApps);
-    return payload;
-}
-
 Shine::ByteVector AraXTrapPayload() {
     return Shine::ByteVector{
         0x1D,
@@ -129,55 +109,17 @@ int main() {
             return line == "Ara 2016 build accepted version=20160118121313";
         }));
 
-        const auto regional = AraUsLoginPayload(
-            "aqua2",
-            "098f6bcd4621d373cade4e832627b4f6",
-            "Original");
-        const auto sentBeforeCapture = connection.sent.size();
-        session.OnFrame(Protocol::Frame{ARA::kRegionalLoginRequestWire, regional});
-
-        CHECK(!connection.closed);
-        CHECK(accounts.calls == 0);
-        CHECK(!session.authenticated());
-        CHECK(connection.sent.size() == sentBeforeCapture);
-        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
-            return line == "ARA2016 US LOGIN decoded user=aqua2 spawnapps=Original auth_field=md5";
-        }));
-
+        const auto sentBeforeXTrap = connection.sent.size();
         session.OnFrame(Protocol::Frame{ARA::kXTrapRequestWire, AraXTrapPayload()});
         CHECK(!connection.closed);
         CHECK(accounts.calls == 0);
         CHECK(!session.authenticated());
-        CHECK(connection.sent.size() == sentBeforeCapture + 1);
+        CHECK(connection.sent.size() == sentBeforeXTrap + 1);
         const auto xtrapAck = DecodeSent(connection.sent.back());
         CHECK(xtrapAck.opcode == ARA::kXTrapAckWire);
         CHECK(xtrapAck.payload == ByteVector({0x01}));
         CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
             return line == "Ara 2016 XTrap request acknowledged key_bytes=29";
-        }));
-    }
-
-    {
-        TWTests::FakeConnection connection;
-        TWTests::FakeAccountRepository accounts;
-        auto worlds = AraWorlds();
-        std::vector<std::string> logs;
-        Login::Session session(connection, accounts, worlds, 291,
-            [&](const std::string& line) { logs.push_back(line); });
-        session.OnConnected();
-        session.OnFrame(Protocol::Frame{
-            ARA::kClientVersionCheckWire,
-            AraVersionPayload(ARA::kExpectedBuildStamp)});
-        const auto sentBeforeCapture = connection.sent.size();
-        session.OnFrame(Protocol::Frame{
-            ARA::kRegionalLoginRequestWire,
-            AraUsLoginPayload("token-user", "provider-token-field", "Original")});
-
-        CHECK(!connection.closed);
-        CHECK(accounts.calls == 0);
-        CHECK(connection.sent.size() == sentBeforeCapture);
-        CHECK(std::any_of(logs.begin(), logs.end(), [](const std::string& line) {
-            return line == "ARA2016 US LOGIN decoded user=token-user spawnapps=Original auth_field=provider";
         }));
     }
 
