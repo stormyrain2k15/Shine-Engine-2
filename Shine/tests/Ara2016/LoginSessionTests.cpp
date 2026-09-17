@@ -19,6 +19,28 @@ namespace TW = Shine::Protocol::TW2012;
 namespace Login = Shine::TW2012::Login;
 namespace Tests = Shine::TW2012::Tests;
 
+class AraAwareAccountRepository final : public Login::IAccountRepository {
+public:
+    Login::AuthResult Authenticate(const TW::TwLoginIdentity& identity) override {
+        ++legacyCalls;
+        lastLegacy = identity;
+        return legacyNext;
+    }
+
+    Login::AuthResult AuthenticateAra(const TW::TwLoginIdentity& identity) {
+        ++araCalls;
+        lastAra = identity;
+        return araNext;
+    }
+
+    int legacyCalls{0};
+    int araCalls{0};
+    TW::TwLoginIdentity lastLegacy;
+    TW::TwLoginIdentity lastAra;
+    Login::AuthResult legacyNext{};
+    Login::AuthResult araNext{};
+};
+
 Shine::Protocol::Frame DecodeSent(const Shine::ByteVector& bytes) {
     auto decoded = Shine::Protocol::DecodeFrame(bytes);
     CHECK(decoded.ok());
@@ -71,8 +93,9 @@ int main() {
 
     {
         Tests::FakeConnection connection;
-        Tests::FakeAccountRepository accounts;
-        accounts.next = Login::AuthResult{Login::AuthStatus::Accepted, 77};
+        AraAwareAccountRepository accounts;
+        accounts.legacyNext = Login::AuthResult{Login::AuthStatus::Accepted, 77};
+        accounts.araNext = Login::AuthResult{Login::AuthStatus::Accepted, 77};
         auto worlds = Worlds();
         Login::Session session(connection, accounts, worlds, 291);
         SelectAra(session);
@@ -83,9 +106,10 @@ int main() {
             LoginPayload("aqua2", "098f6bcd4621d373cade4e832627b4f6")});
 
         CHECK(!connection.closed);
-        CHECK(accounts.calls == 1);
-        CHECK(accounts.last.username == "aqua2");
-        CHECK(accounts.last.serial == "098f6bcd4621d373cade4e832627b4f6");
+        CHECK(accounts.legacyCalls == 0);
+        CHECK(accounts.araCalls == 1);
+        CHECK(accounts.lastAra.username == "aqua2");
+        CHECK(accounts.lastAra.serial == "098f6bcd4621d373cade4e832627b4f6");
         CHECK(session.authenticated());
         CHECK(session.accountId() == 77);
         CHECK(connection.sent.size() == sentBeforeLogin + 1);
