@@ -198,6 +198,7 @@ void Session::CaptureAra2016RegionalLogin(const Protocol::Frame& frame) {
         if (SendFrame(kLoginAck.wire, std::move(payload).value())) {
             accountId_ = result.accountId;
             authenticatedUserId_ = request.userName;
+            authenticatedSpawnApps_ = request.spawnApps;
             authenticated_ = true;
             Log("Ara 2016 regional authentication accepted account=" +
                 std::to_string(accountId_));
@@ -225,6 +226,7 @@ void Session::CaptureAra2016RegionalLogin(const Protocol::Frame& frame) {
     authenticated_ = false;
     accountId_ = 0;
     authenticatedUserId_.clear();
+    authenticatedSpawnApps_.clear();
     ByteVector failurePayload{
         static_cast<Byte>(nativeError & 0xFF),
         static_cast<Byte>((nativeError >> 8) & 0xFF),
@@ -312,6 +314,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
         if (SendFrame(ackOpcode, std::move(payload))) {
             accountId_ = result.accountId;
             authenticatedUserId_ = identity.username;
+            authenticatedSpawnApps_.clear();
             authenticated_ = true;
             Log("authentication accepted account=" + std::to_string(accountId_));
             Log("world list sent count=" + std::to_string(liveWorlds.size()));
@@ -340,6 +343,7 @@ void Session::HandleLogin(const Protocol::Frame& frame) {
     authenticated_ = false;
     accountId_ = 0;
     authenticatedUserId_.clear();
+    authenticatedSpawnApps_.clear();
     const auto failureOpcode = clientGeneration_ == ClientGeneration::Shine2005
         ? Protocol::Shine2005::kLoginFailAckWire
         : kLoginFailAck.wire;
@@ -367,11 +371,18 @@ void Session::HandleWorldSelect(const Protocol::Frame& frame) {
         return;
     }
 
-    const auto validation = transfers_->PrepareTransfer(
-        worldId,
-        clientHandle_,
-        accountId_,
-        authenticatedUserId_);
+    const auto validation = clientGeneration_ == ClientGeneration::Ara2016
+        ? transfers_->PrepareAraTransfer(
+              worldId,
+              clientHandle_,
+              accountId_,
+              authenticatedUserId_,
+              authenticatedSpawnApps_)
+        : transfers_->PrepareTransfer(
+              worldId,
+              clientHandle_,
+              accountId_,
+              authenticatedUserId_);
     if (!validation || validation->size() != kWillLoginValidationWidth) {
         CloseProtocol("failed to prepare native world transfer");
         return;
