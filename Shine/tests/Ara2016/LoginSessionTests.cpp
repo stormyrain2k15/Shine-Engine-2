@@ -130,18 +130,20 @@ int main() {
         SelectAra(session);
         session.OnFrame(Protocol::Frame{
             ARA::kRegionalLoginRequestWire,
-            LoginPayload("aqua2", "provider-token-field")});
+            LoginPayload("aqua2", "provider-token-field", "Original")});
         CHECK(session.authenticated());
 
         session.OnFrame(Protocol::Frame{TW::kWorldSelectRequest.wire, ByteVector{0}});
 
         CHECK(!connection.closed);
         CHECK(transfers.findCalls == 1);
-        CHECK(transfers.prepareCalls == 1);
+        CHECK(transfers.prepareCalls == 0);
+        CHECK(transfers.araPrepareCalls == 1);
         CHECK(transfers.lastWorldId == 0);
         CHECK(transfers.lastClientHandle == 0x4321);
         CHECK(transfers.lastAccountId == 91);
         CHECK(transfers.lastUserId == "aqua2");
+        CHECK(transfers.lastSpawnApps == "Original");
         CHECK(transfers.lastGuid == transfers.nextValidation);
 
         const auto ack = DecodeSent(connection.sent.back());
