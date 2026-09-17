@@ -1,5 +1,6 @@
 #include "TW2012/WorldManager/Server.h"
 
+#include "Protocol/Ara2016/WorldHandoffPackets.h"
 #include "Protocol/BK2006/AvatarPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/Shine2005/LoginPackets.h"
@@ -482,7 +483,15 @@ void Server::ServePlayer(
 
             if (IsLoginWorldRequest(config_.clientProfile, frame.opcode)) {
                 std::optional<std::uint32_t> accountId;
-                if (config_.clientProfile == ClientProfile::Shine2005) {
+                if (config_.clientProfile == ClientProfile::Ara2016) {
+                    auto parsed = Protocol::Ara2016::ParseLoginWorldRequest(frame.payload);
+                    if (!parsed.ok()) {
+                        Log("malformed Ara2016 LOGINWORLD_REQ payload");
+                        connection->Close();
+                        break;
+                    }
+                    accountId = transfers_.Consume(parsed.value());
+                } else if (config_.clientProfile == ClientProfile::Shine2005) {
                     auto parsed = Protocol::Shine2005::ParseLoginWorldRequest(frame.payload);
                     if (!parsed.ok()) {
                         Log("malformed Shine2005 LOGINWORLD_REQ payload");

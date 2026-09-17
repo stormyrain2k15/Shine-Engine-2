@@ -27,6 +27,8 @@ public:
         const Protocol::TAW2009::LoginWorldRequest& request);
     [[nodiscard]] std::optional<std::uint32_t> Consume(
         const Protocol::Shine2005::LoginWorldRequest& request);
+    [[nodiscard]] std::optional<std::uint32_t> Consume(
+        const Protocol::Ara2016::LoginWorldRequest& request);
     [[nodiscard]] std::size_t size() const;
 
 private:
@@ -45,6 +47,9 @@ private:
     static bool MatchesShine2005(
         const Protocol::TW2012::WillLoginRequest& stored,
         const Protocol::Shine2005::LoginWorldRequest& request) noexcept;
+    static bool MatchesAra2016(
+        const Protocol::Ara2016::WillLoginRequest& stored,
+        const Protocol::Ara2016::LoginWorldRequest& request) noexcept;
 
     mutable std::mutex mutex_;
     bool bk2006CompactEnabled_{};

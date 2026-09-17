@@ -60,6 +60,12 @@ bool TransferRegistry::MatchesShine2005(
     return std::equal(request.userId.begin(), request.userId.end(), stored.userId.begin());
 }
 
+bool TransferRegistry::MatchesAra2016(
+    const Protocol::Ara2016::WillLoginRequest& stored,
+    const Protocol::Ara2016::LoginWorldRequest& request) noexcept {
+    return stored.userId == request.userId && stored.validation == request.validation;
+}
+
 bool TransferRegistry::Add(const WillLoginRequest& request) {
     if (request.userNo == 0) return false;
     const auto slot = FoldTransferValidation(request.validation);
@@ -157,6 +163,22 @@ std::optional<std::uint32_t> TransferRegistry::Consume(
         return userNo;
     }
     return std::nullopt;
+}
+
+std::optional<std::uint32_t> TransferRegistry::Consume(
+    const Protocol::Ara2016::LoginWorldRequest& request) {
+    const auto slot = FoldTransferValidation(request.validation);
+    if (slot >= kWorldTransferSlotCount) return std::nullopt;
+
+    std::lock_guard lock(mutex_);
+    const auto stored = araTransfers_.find(slot);
+    if (stored == araTransfers_.end() || !MatchesAra2016(stored->second, request)) {
+        return std::nullopt;
+    }
+
+    const auto userNo = stored->second.userNo;
+    araTransfers_.erase(stored);
+    return userNo;
 }
 
 std::size_t TransferRegistry::size() const {
