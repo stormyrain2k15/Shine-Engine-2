@@ -205,3 +205,9 @@ shine_add_test(
     ShineTW2012LoginCore
 )
 shine_add_test(Ara2016WorldHandoffPacketTests Ara2016/WorldHandoffPacketTests.cpp ShineProtocol)
+shine_add_test(
+    Ara2016WorldManagerHandoffTests
+    Ara2016/WorldManagerHandoffTests.cpp
+    ShineProtocol
+    ShineTW2012WorldCore
+)
