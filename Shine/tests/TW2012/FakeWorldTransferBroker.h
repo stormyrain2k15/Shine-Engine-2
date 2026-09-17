@@ -49,5 +49,22 @@ public:
         lastGuid = nextValidation;
         return nextValidation;
     }
+
+    std::optional<ByteVector> PrepareAraTransfer(
+        std::uint8_t worldId,
+        std::uint16_t clientHandle,
+        std::uint32_t accountId,
+        std::string_view userId,
+        std::string_view spawnApps) override {
+        ++araPrepareCalls;
+        lastWorldId = worldId;
+        lastClientHandle = clientHandle;
+        lastAccountId = accountId;
+        lastUserId = std::string(userId);
+        lastSpawnApps = std::string(spawnApps);
+        if (!prepareResult) return std::nullopt;
+        lastGuid = nextValidation;
+        return nextValidation;
+    }
 };
 }
