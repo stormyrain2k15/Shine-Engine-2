@@ -137,3 +137,45 @@ jobs:
           path: Shine/out/taw2009-package/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Stage Ara 2016 handoff runtime package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Shine/out/ara2016-package | Out-Null
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Login.exe Shine/out/ara2016-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012WorldManager.exe Shine/out/ara2016-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012CharacterService.exe Shine/out/ara2016-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012GameLog.exe Shine/out/ara2016-package/
+          Copy-Item Shine/out/ci-windows/Release/ShineTw2012Zone.exe Shine/out/ara2016-package/
+          Copy-Item Shine/config/tw2012-login.example.toml Shine/out/ara2016-package/tw2012-login.toml
+          Copy-Item Shine/config/ara2016-worldmanager.example.toml Shine/out/ara2016-package/ara2016-worldmanager.toml
+          Copy-Item Shine/config/tw2012-character.example.toml Shine/out/ara2016-package/tw2012-character.toml
+          Copy-Item Shine/config/tw2012-gamelog.example.toml Shine/out/ara2016-package/tw2012-gamelog.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/ara2016-package/tw2012-zone.toml
+          Copy-Item Shine/config/tw2012-zone.example.toml Shine/out/ara2016-package/tw2012-zone-0.toml
+          Copy-Item Shine/config/tw2012-zone-1.example.toml Shine/out/ara2016-package/tw2012-zone-1.toml
+          Copy-Item Shine/config/tw2012-zone-2.example.toml Shine/out/ara2016-package/tw2012-zone-2.toml
+          Copy-Item Shine/config/tw2012-zone-3.example.toml Shine/out/ara2016-package/tw2012-zone-3.toml
+          Copy-Item Shine/config/tw2012-zone-4.example.toml Shine/out/ara2016-package/tw2012-zone-4.toml
+          Copy-Item Shine/config/tw2012-zone-5.example.toml Shine/out/ara2016-package/tw2012-zone-5.toml
+          Copy-Item Shine/tools/start-tw2012-login.ps1 Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-login.cmd Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-ara2016-worldmanager.ps1 Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-ara2016-worldmanager.cmd Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-character.ps1 Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-character.cmd Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-gamelog.ps1 Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-gamelog.cmd Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-zone.ps1 Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-zone.cmd Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-zones.ps1 Shine/out/ara2016-package/
+          Copy-Item Shine/tools/start-tw2012-zones.cmd Shine/out/ara2016-package/
+          Copy-Item Shine/docs/runbook/ara2016-world-handoff-runtime.md Shine/out/ara2016-package/
+
+      - name: Upload Ara 2016 handoff Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shine-Ara2016-Handoff-Windows-x64
+          path: Shine/out/ara2016-package/
+          if-no-files-found: error
+          retention-days: 14
