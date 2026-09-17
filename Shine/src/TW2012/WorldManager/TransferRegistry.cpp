@@ -164,10 +164,7 @@ std::size_t TransferRegistry::size() const {
     const auto legacy = static_cast<std::size_t>(std::count_if(
         transfers_.begin(), transfers_.end(),
         [](const auto& transfer) { return transfer.has_value(); }));
-    const auto ara = static_cast<std::size_t>(std::count_if(
-        araTransfers_.begin(), araTransfers_.end(),
-        [](const auto& transfer) { return transfer.has_value(); }));
-    return legacy + ara;
+    return legacy + araTransfers_.size();
 }
 
 }

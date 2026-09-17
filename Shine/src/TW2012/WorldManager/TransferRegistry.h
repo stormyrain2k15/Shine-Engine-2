@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <optional>
 
@@ -51,9 +52,7 @@ private:
     std::array<
         std::optional<Protocol::TW2012::WillLoginRequest>,
         Protocol::TW2012::kWorldTransferSlotCount> transfers_{};
-    std::array<
-        std::optional<Protocol::Ara2016::WillLoginRequest>,
-        Protocol::TW2012::kWorldTransferSlotCount> araTransfers_{};
+    std::map<std::uint16_t, Protocol::Ara2016::WillLoginRequest> araTransfers_;
 };
 
 }
