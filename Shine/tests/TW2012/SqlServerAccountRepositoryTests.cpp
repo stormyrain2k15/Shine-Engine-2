@@ -19,6 +19,7 @@ int main() {
     CHECK(IsSafeProcedureName("[dbo].[usp_User_loginGame_US]"));
     CHECK(!IsSafeProcedureName("dbo.usp_User_loginGame;DROP TABLE tUser"));
     CHECK(!IsSafeProcedureName(""));
+    CHECK(kAraLoginProcedureName == "dbo.usp_User_loginGame_AR");
 
     bool rejected = false;
     try {
