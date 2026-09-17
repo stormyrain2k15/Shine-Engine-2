@@ -1,5 +1,7 @@
 #include "TestSupport.h"
 #include "Protocol/Ara2016/WorldHandoffPackets.h"
+#include "TW2012/Login/AraTransferWire.h"
+#include "TW2012/WorldManager/Config.h"
 
 #include <algorithm>
 #include <array>
@@ -8,6 +10,7 @@
 
 namespace {
 namespace ARA = Shine::Protocol::Ara2016;
+namespace ROUTE = Shine::TW2012::Login;
 
 std::array<Shine::Byte, ARA::kWorldValidationWidth> Validation() {
     std::array<Shine::Byte, ARA::kWorldValidationWidth> validation{};
@@ -35,6 +38,8 @@ int main() {
     static_assert(ARA::kWillLoginSpawnAppsOffset == 327);
     static_assert(ARA::kWillLoginAckOkOffset == 347);
     static_assert(ARA::kLoginWorldValidationOffset == 256);
+    static_assert(Shine::TW2012::WorldManager::ClientProfile::Ara2016 !=
+                  Shine::TW2012::WorldManager::ClientProfile::TW2012);
 
     const auto validation = Validation();
     const ARA::WillLoginRequest request{
@@ -106,6 +111,62 @@ int main() {
     auto tooLongSpawn = request;
     tooLongSpawn.spawnApps.assign(ARA::kSpawnAppsWidth + 1, 's');
     CHECK(!ARA::EncodeWillLoginRequest(tooLongSpawn).ok());
+
+    auto routed = ROUTE::BuildAraWillLoginFrame(
+        request.worldId,
+        request.clientHandle,
+        request.userNo,
+        request.userId,
+        request.spawnApps,
+        validation);
+    CHECK(routed.ok());
+    if (routed.ok()) {
+        CHECK(routed.value().request.clientHandle == request.clientHandle);
+        CHECK(routed.value().request.worldId == request.worldId);
+        CHECK(routed.value().request.userNo == request.userNo);
+        CHECK(routed.value().request.userId == request.userId);
+        CHECK(routed.value().request.spawnApps == request.spawnApps);
+        CHECK(routed.value().request.validation == validation);
+        CHECK(routed.value().frame.opcode == ARA::kWillLoginRequestWire);
+        CHECK(routed.value().frame.payload.size() == ARA::kWillLoginRequestPayloadSize);
+
+        auto routedDecoded = ARA::DecodeWillLoginRequest(routed.value().frame.payload);
+        CHECK(routedDecoded.ok());
+        if (routedDecoded.ok()) {
+            CHECK(routedDecoded.value().spawnApps == "Original");
+            CHECK(routedDecoded.value().validation == validation);
+        }
+
+        auto routedAck = ARA::EncodeWillLoginAck(routed.value().request, true);
+        CHECK(routedAck.ok());
+        if (routedAck.ok()) {
+            auto accepted = ROUTE::ValidateAraWillLoginAck(
+                routed.value().request,
+                routedAck.value());
+            CHECK(accepted.ok());
+            if (accepted.ok()) {
+                CHECK(accepted.value() == ByteVector(validation.begin(), validation.end()));
+            }
+        }
+
+        auto negativeAck = ARA::EncodeWillLoginAck(routed.value().request, false);
+        CHECK(negativeAck.ok());
+        if (negativeAck.ok()) {
+            CHECK(!ROUTE::ValidateAraWillLoginAck(
+                routed.value().request,
+                negativeAck.value()).ok());
+        }
+
+        auto changed = routed.value().request;
+        changed.spawnApps = "Different";
+        auto changedAck = ARA::EncodeWillLoginAck(changed, true);
+        CHECK(changedAck.ok());
+        if (changedAck.ok()) {
+            CHECK(!ROUTE::ValidateAraWillLoginAck(
+                routed.value().request,
+                changedAck.value()).ok());
+        }
+    }
 
     const ARA::LoginWorldRequest loginWorld{
         .userId = "aqua2",
