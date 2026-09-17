@@ -1,6 +1,7 @@
 #include "TW2012/WorldManager/LoginControlClient.h"
 
 #include "Net/TcpClient.h"
+#include "Protocol/Ara2016/WorldHandoffPackets.h"
 #include "Protocol/FrameCodec.h"
 #include "Protocol/TW2012/LoginPackets.h"
 #include "Protocol/TW2012/S2SPackets.h"
@@ -167,6 +168,34 @@ void LoginControlClient::RunNativeS2S() {
                 continue;
             }
             if (frame.value().opcode == kWillLoginRequest.wire) {
+                if (config_.clientProfile == ClientProfile::Ara2016) {
+                    auto willLogin = Protocol::Ara2016::DecodeWillLoginRequest(
+                        frame.value().payload);
+                    if (!willLogin.ok() || willLogin.value().worldId != config_.worldId) {
+                        Log("invalid Ara native WILLLOGIN request");
+                        connection->Close();
+                        break;
+                    }
+
+                    const bool stored = transfers_.Add(willLogin.value());
+                    auto ackPayload = Protocol::Ara2016::EncodeWillLoginAck(
+                        willLogin.value(),
+                        stored);
+                    if (!ackPayload.ok() ||
+                        !SendFrame(*connection, Protocol::Frame{
+                            Protocol::Ara2016::kWillLoginAckWire,
+                            ackPayload.ok() ? ackPayload.value() : ByteVector{}})) {
+                        connection->Close();
+                        break;
+                    }
+                    Log("Ara native WILLLOGIN userNo=" +
+                        std::to_string(willLogin.value().userNo) +
+                        " clienthandle=" + std::to_string(willLogin.value().clientHandle) +
+                        " spawnapps=" + willLogin.value().spawnApps +
+                        " ok=" + std::to_string(stored ? 1 : 0));
+                    continue;
+                }
+
                 auto willLogin = DecodeWillLoginRequest(frame.value().payload);
                 if (!willLogin.ok() || willLogin.value().worldId != config_.worldId) {
                     Log("invalid native WILLLOGIN request");

@@ -63,6 +63,18 @@ Server::Server(const Config& config, IAccountRepository& accounts)
                  std::string_view userId) {
               return worldS2S_.PrepareTransfer(worldId, clientHandle, userNo, userId);
           },
+          [this](std::uint8_t worldId,
+                 std::uint16_t clientHandle,
+                 std::uint32_t userNo,
+                 std::string_view userId,
+                 std::string_view spawnApps) {
+              return worldS2S_.PrepareAraTransfer(
+                  worldId,
+                  clientHandle,
+                  userNo,
+                  userId,
+                  spawnApps);
+          },
           [this](const std::string& message) { Log(message); }),
       server_(config.bindAddress, config.port) {}
 

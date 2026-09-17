@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Net/TcpServer.h"
+#include "Protocol/Ara2016/WorldHandoffPackets.h"
 #include "Protocol/TW2012/LoginPackets.h"
 
 #include <atomic>
@@ -32,6 +33,12 @@ public:
         std::uint16_t clientHandle,
         std::uint32_t userNo,
         std::string_view userId);
+    [[nodiscard]] std::optional<ByteVector> PrepareAraTransfer(
+        std::uint8_t worldId,
+        std::uint16_t clientHandle,
+        std::uint32_t userNo,
+        std::string_view userId,
+        std::string_view spawnApps);
 
 private:
     struct Channel {
@@ -41,6 +48,8 @@ private:
         std::mutex ackMutex;
         std::condition_variable ackCv;
         std::map<std::uint32_t, Protocol::TW2012::WillLoginAck> acks;
+        std::map<std::uint32_t, ByteVector> araAcks;
+        std::map<std::uint16_t, Protocol::Ara2016::WillLoginRequest> araPending;
         std::atomic<bool> active{false};
     };
 

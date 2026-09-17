@@ -4,6 +4,7 @@
 #include "Protocol/TW2012/S2SCaptureTrace.h"
 #include "Protocol/TW2012/S2SPackets.h"
 #include "Protocol/TW2012/S2SUserCount.h"
+#include "TW2012/Login/AraTransferWire.h"
 #include "TW2012/Login/WorldManagerS2SSession.h"
 
 #include <array>
@@ -36,6 +37,18 @@ std::uint32_t AckKey(const Protocol::TW2012::WillLoginRequest& request) {
     const auto slot = Protocol::TW2012::FoldTransferValidation(request.validation);
     return (static_cast<std::uint32_t>(request.clientHandle) << 11U) |
            static_cast<std::uint32_t>(slot & 0x07FFU);
+}
+
+std::uint32_t AraAckKey(const Protocol::Ara2016::WillLoginRequest& request) {
+    const auto slot = Protocol::TW2012::FoldTransferValidation(request.validation);
+    return (static_cast<std::uint32_t>(request.clientHandle) << 11U) |
+           static_cast<std::uint32_t>(slot & 0x07FFU);
+}
+
+std::optional<std::uint16_t> ClientHandlePrefix(ByteView payload) {
+    if (payload.size() < 2) return std::nullopt;
+    return static_cast<std::uint16_t>(payload[0]) |
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(payload[1]) << 8U);
 }
 
 bool SameRequest(
@@ -165,6 +178,87 @@ std::optional<ByteVector> WorldManagerS2SHub::PrepareTransfer(
     return ByteVector(validation.begin(), validation.end());
 }
 
+std::optional<ByteVector> WorldManagerS2SHub::PrepareAraTransfer(
+    std::uint8_t worldId,
+    std::uint16_t clientHandle,
+    std::uint32_t userNo,
+    std::string_view userId,
+    std::string_view spawnApps) {
+    std::shared_ptr<Channel> channel;
+    {
+        std::lock_guard lock(channelsMutex_);
+        const auto it = channels_.find(worldId);
+        if (it == channels_.end()) return std::nullopt;
+        channel = it->second;
+    }
+    if (!channel->active.load() || !channel->connection->IsOpen()) return std::nullopt;
+
+    const auto slot = AllocateTransferSlot(worldId);
+    const auto validation = MakeValidation(slot);
+    auto routed = BuildAraWillLoginFrame(
+        worldId,
+        clientHandle,
+        userNo,
+        userId,
+        spawnApps,
+        validation);
+    if (!routed.ok()) return std::nullopt;
+
+    const auto request = routed.value().request;
+    const auto key = AraAckKey(request);
+    auto encoded = Protocol::EncodeFrame(routed.value().frame);
+    if (!encoded.ok()) return std::nullopt;
+
+    {
+        std::lock_guard ackLock(channel->ackMutex);
+        channel->araAcks.erase(key);
+        channel->araPending[clientHandle] = request;
+    }
+    {
+        std::lock_guard sendLock(channel->sendMutex);
+        if (!channel->active.load() || !channel->connection->IsOpen()) {
+            std::lock_guard ackLock(channel->ackMutex);
+            channel->araPending.erase(clientHandle);
+            return std::nullopt;
+        }
+        channel->connection->Send(encoded.value());
+    }
+    if (!channel->connection->IsOpen()) {
+        std::lock_guard ackLock(channel->ackMutex);
+        channel->araPending.erase(clientHandle);
+        return std::nullopt;
+    }
+
+    std::unique_lock ackLock(channel->ackMutex);
+    const bool ready = channel->ackCv.wait_for(
+        ackLock,
+        std::chrono::seconds(2),
+        [&]() {
+            return channel->araAcks.contains(key) ||
+                   !channel->active.load() ||
+                   !channel->connection->IsOpen();
+        });
+    if (!ready || !channel->active.load() || !channel->connection->IsOpen()) {
+        channel->araAcks.erase(key);
+        channel->araPending.erase(clientHandle);
+        return std::nullopt;
+    }
+
+    const auto it = channel->araAcks.find(key);
+    if (it == channel->araAcks.end()) {
+        channel->araPending.erase(clientHandle);
+        return std::nullopt;
+    }
+    const auto ackPayload = it->second;
+    channel->araAcks.erase(it);
+    channel->araPending.erase(clientHandle);
+    ackLock.unlock();
+
+    auto validationResult = ValidateAraWillLoginAck(request, ackPayload);
+    if (!validationResult.ok()) return std::nullopt;
+    return std::move(validationResult).value();
+}
+
 void WorldManagerS2SHub::RegisterChannel(const std::shared_ptr<Channel>& channel) {
     std::shared_ptr<Channel> old;
     {
@@ -269,6 +363,55 @@ void WorldManagerS2SHub::ServeConnection(
             Log(FormatS2SFrameTrace("LOGIN-WM-S2S", connectionId, frame.value(), rawFrame));
 
             if (session.authenticated() && frame.value().opcode == kWillLoginAck.wire) {
+                std::optional<Protocol::Ara2016::WillLoginRequest> pendingAra;
+                const auto clientHandle = ClientHandlePrefix(frame.value().payload);
+                if (clientHandle.has_value()) {
+                    std::lock_guard ackLock(channel->ackMutex);
+                    const auto pendingIt = channel->araPending.find(*clientHandle);
+                    if (pendingIt != channel->araPending.end()) {
+                        pendingAra = pendingIt->second;
+                    }
+                }
+
+                if (pendingAra.has_value()) {
+                    auto ack = Protocol::Ara2016::DecodeWillLoginAck(frame.value().payload);
+                    if (!ack.ok()) {
+                        log("Ara WILLLOGIN_ACK decode failed: " + ack.error());
+                        connection->Close();
+                        UnregisterChannel(channel);
+                        return;
+                    }
+                    if (!SameAraWillLoginRequest(ack.value().request, *pendingAra) ||
+                        ack.value().request.worldId != channel->worldId) {
+                        log("Ara WILLLOGIN_ACK request mismatch");
+                        connection->Close();
+                        UnregisterChannel(channel);
+                        return;
+                    }
+                    const auto ackSlot = FoldTransferValidation(ack.value().request.validation);
+                    if (ackSlot >= kWorldTransferSlotCount) {
+                        log("Ara WILLLOGIN_ACK validation slot out of range");
+                        connection->Close();
+                        UnregisterChannel(channel);
+                        return;
+                    }
+                    const auto key = AraAckKey(*pendingAra);
+                    {
+                        std::lock_guard ackLock(channel->ackMutex);
+                        const auto stillPending = channel->araPending.find(*clientHandle);
+                        if (stillPending != channel->araPending.end() &&
+                            SameAraWillLoginRequest(stillPending->second, *pendingAra)) {
+                            channel->araAcks[key] = frame.value().payload;
+                            channel->araPending.erase(stillPending);
+                        }
+                    }
+                    channel->ackCv.notify_all();
+                    log("Ara WILLLOGIN_ACK clienthandle=" +
+                        std::to_string(ack.value().request.clientHandle) +
+                        " ok=" + std::to_string(ack.value().ok ? 1 : 0));
+                    continue;
+                }
+
                 auto ack = DecodeWillLoginAck(frame.value().payload);
                 if (!ack.ok()) {
                     log("WILLLOGIN_ACK decode failed: " + ack.error());
@@ -377,7 +520,6 @@ void WorldManagerS2SHub::ServeConnection(
             }
 
             if (response.value()->opcode == kS2SConnectionAck.wire) {
-                // Do not publish the channel until the ACK is actually on the wire.
                 RegisterChannel(channel);
                 log("S2S ACK sent raw=" + Hex(encoded.value()) + "; session authenticated");
             } else if (response.value()->opcode == kS2SHeartbeatAck.wire) {

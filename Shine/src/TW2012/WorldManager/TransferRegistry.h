@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Protocol/Ara2016/WorldHandoffPackets.h"
 #include "Protocol/Shine2005/LoginPackets.h"
 #include "Protocol/TAW2009/LoginPackets.h"
 #include "Protocol/TW2012/LoginPackets.h"
@@ -16,6 +17,7 @@ public:
     void SetBK2006CompactEnabled(bool enabled) noexcept;
     void SetTAW2009CompactEnabled(bool enabled) noexcept;
     bool Add(const Protocol::TW2012::WillLoginRequest& request);
+    bool Add(const Protocol::Ara2016::WillLoginRequest& request);
     [[nodiscard]] std::optional<std::uint32_t> Find(
         const Protocol::TW2012::LoginWorldRequest& request) const;
     [[nodiscard]] std::optional<std::uint32_t> Consume(
@@ -49,6 +51,9 @@ private:
     std::array<
         std::optional<Protocol::TW2012::WillLoginRequest>,
         Protocol::TW2012::kWorldTransferSlotCount> transfers_{};
+    std::array<
+        std::optional<Protocol::Ara2016::WillLoginRequest>,
+        Protocol::TW2012::kWorldTransferSlotCount> araTransfers_{};
 };
 
 }

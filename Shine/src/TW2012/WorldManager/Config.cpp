@@ -42,6 +42,8 @@ const char* ClientProfileName(ClientProfile profile) noexcept {
         return "bk2006";
     case ClientProfile::Shine2005:
         return "shine2005";
+    case ClientProfile::Ara2016:
+        return "ara2016";
     }
     return "unknown";
 }
@@ -131,8 +133,10 @@ Result<Config> LoadConfig(const std::filesystem::path& path) {
                 config.clientProfile = ClientProfile::BrightKingdom2006;
             } else if (parsed.value() == "shine2005") {
                 config.clientProfile = ClientProfile::Shine2005;
+            } else if (parsed.value() == "ara2016") {
+                config.clientProfile = ClientProfile::Ara2016;
             } else {
-                return Result<Config>::Failure("invalid client_profile: expected tw2012, taw2009, bk2006, or shine2005");
+                return Result<Config>::Failure("invalid client_profile: expected tw2012, taw2009, bk2006, shine2005, or ara2016");
             }
         } else if (key == "diagnostic_suppress_gametime_ack") {
             auto parsed = parseNumber();

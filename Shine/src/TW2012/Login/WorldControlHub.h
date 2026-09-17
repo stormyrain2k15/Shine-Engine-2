@@ -22,11 +22,24 @@ public:
         std::uint16_t,
         std::uint32_t,
         std::string_view)>;
+    using AraNativeTransferSink = std::function<std::optional<ByteVector>(
+        std::uint8_t,
+        std::uint16_t,
+        std::uint32_t,
+        std::string_view,
+        std::string_view)>;
 
     WorldControlHub(std::string bindAddress,
                     std::uint16_t port,
                     WorldDirectory& worlds,
                     NativeTransferSink nativeTransfer,
+                    DiagnosticSink diagnostics = {});
+
+    WorldControlHub(std::string bindAddress,
+                    std::uint16_t port,
+                    WorldDirectory& worlds,
+                    NativeTransferSink nativeTransfer,
+                    AraNativeTransferSink araNativeTransfer,
                     DiagnosticSink diagnostics = {});
 
     void Run();
@@ -37,6 +50,12 @@ public:
         std::uint16_t clientHandle,
         std::uint32_t userNo,
         std::string_view userId) override;
+    [[nodiscard]] std::optional<ByteVector> PrepareAraTransfer(
+        std::uint8_t worldId,
+        std::uint16_t clientHandle,
+        std::uint32_t userNo,
+        std::string_view userId,
+        std::string_view spawnApps) override;
 
 private:
     struct Channel {
@@ -54,6 +73,7 @@ private:
     Net::TcpServer server_;
     WorldDirectory& worlds_;
     NativeTransferSink nativeTransfer_;
+    AraNativeTransferSink araNativeTransfer_;
     DiagnosticSink diagnostics_;
     std::mutex mutex_;
     std::map<std::uint8_t, std::shared_ptr<Channel>> channels_;

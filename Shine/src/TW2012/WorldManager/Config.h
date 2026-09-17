@@ -13,6 +13,7 @@ enum class ClientProfile {
     TAW2009,
     BrightKingdom2006,
     Shine2005,
+    Ara2016,
 };
 
 [[nodiscard]] const char* ClientProfileName(ClientProfile profile) noexcept;

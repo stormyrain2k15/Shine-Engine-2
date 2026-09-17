@@ -13,9 +13,24 @@ WorldControlHub::WorldControlHub(std::string bindAddress,
                                  WorldDirectory& worlds,
                                  NativeTransferSink nativeTransfer,
                                  DiagnosticSink diagnostics)
+    : WorldControlHub(
+          std::move(bindAddress),
+          port,
+          worlds,
+          std::move(nativeTransfer),
+          {},
+          std::move(diagnostics)) {}
+
+WorldControlHub::WorldControlHub(std::string bindAddress,
+                                 std::uint16_t port,
+                                 WorldDirectory& worlds,
+                                 NativeTransferSink nativeTransfer,
+                                 AraNativeTransferSink araNativeTransfer,
+                                 DiagnosticSink diagnostics)
     : server_(std::move(bindAddress), port),
       worlds_(worlds),
       nativeTransfer_(std::move(nativeTransfer)),
+      araNativeTransfer_(std::move(araNativeTransfer)),
       diagnostics_(std::move(diagnostics)) {}
 
 void WorldControlHub::Run() {
@@ -55,6 +70,34 @@ std::optional<ByteVector> WorldControlHub::PrepareTransfer(
         Log("prepared native transfer world=" + std::to_string(worldId) +
             " userNo=" + std::to_string(userNo) +
             " clienthandle=" + std::to_string(clientHandle));
+    }
+    return validation;
+}
+
+std::optional<ByteVector> WorldControlHub::PrepareAraTransfer(
+    std::uint8_t worldId,
+    std::uint16_t clientHandle,
+    std::uint32_t userNo,
+    std::string_view userId,
+    std::string_view spawnApps) {
+    {
+        std::lock_guard lock(mutex_);
+        const auto it = channels_.find(worldId);
+        if (it == channels_.end() || !it->second->connection->IsOpen()) return std::nullopt;
+    }
+    if (!araNativeTransfer_) return std::nullopt;
+
+    auto validation = araNativeTransfer_(
+        worldId,
+        clientHandle,
+        userNo,
+        userId,
+        spawnApps);
+    if (validation) {
+        Log("prepared Ara native transfer world=" + std::to_string(worldId) +
+            " userNo=" + std::to_string(userNo) +
+            " clienthandle=" + std::to_string(clientHandle) +
+            " spawnapps=" + std::string(spawnApps));
     }
     return validation;
 }

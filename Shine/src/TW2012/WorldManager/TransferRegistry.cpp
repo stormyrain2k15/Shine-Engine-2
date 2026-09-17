@@ -70,6 +70,16 @@ bool TransferRegistry::Add(const WillLoginRequest& request) {
     return true;
 }
 
+bool TransferRegistry::Add(const Protocol::Ara2016::WillLoginRequest& request) {
+    if (request.userNo == 0) return false;
+    const auto slot = FoldTransferValidation(request.validation);
+    if (slot >= kWorldTransferSlotCount) return false;
+
+    std::lock_guard lock(mutex_);
+    araTransfers_[slot] = request;
+    return true;
+}
+
 std::optional<std::uint32_t> TransferRegistry::Find(
     const LoginWorldRequest& request) const {
     if (request.wireForm != LoginWorldWireForm::TW2012FullValidation) {
@@ -151,9 +161,13 @@ std::optional<std::uint32_t> TransferRegistry::Consume(
 
 std::size_t TransferRegistry::size() const {
     std::lock_guard lock(mutex_);
-    return static_cast<std::size_t>(std::count_if(
+    const auto legacy = static_cast<std::size_t>(std::count_if(
         transfers_.begin(), transfers_.end(),
         [](const auto& transfer) { return transfer.has_value(); }));
+    const auto ara = static_cast<std::size_t>(std::count_if(
+        araTransfers_.begin(), araTransfers_.end(),
+        [](const auto& transfer) { return transfer.has_value(); }));
+    return legacy + ara;
 }
 
 }
