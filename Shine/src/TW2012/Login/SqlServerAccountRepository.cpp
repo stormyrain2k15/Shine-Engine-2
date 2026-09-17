@@ -1,5 +1,7 @@
 #include "TW2012/Login/SqlServerAccountRepository.h"
 
+#include "Protocol/Ara2016/LoginPackets.h"
+
 #include <sqlext.h>
 
 #include <algorithm>
@@ -126,6 +128,27 @@ void SqlServerAccountRepository::LogDiagnostic(
 
 AuthResult SqlServerAccountRepository::Authenticate(
     const Protocol::TW2012::TwLoginIdentity& identity) {
+    return AuthenticateWithProcedure(
+        identity,
+        procedureName_,
+        Protocol::TW2012::kUsernameWidth,
+        Protocol::TW2012::kSerialWidth);
+}
+
+AuthResult SqlServerAccountRepository::AuthenticateAra(
+    const Protocol::TW2012::TwLoginIdentity& identity) {
+    return AuthenticateWithProcedure(
+        identity,
+        kAraLoginProcedureName,
+        Protocol::Ara2016::kUsUserNameWidth,
+        Protocol::Ara2016::kUsPasswordFieldWidth);
+}
+
+AuthResult SqlServerAccountRepository::AuthenticateWithProcedure(
+    const Protocol::TW2012::TwLoginIdentity& identity,
+    std::string_view procedureName,
+    std::size_t usernameWidth,
+    std::size_t passwordWidth) {
     std::scoped_lock lock(mutex_);
     try {
         ConnectionHandle connection(environment_.handle());
@@ -147,7 +170,8 @@ AuthResult SqlServerAccountRepository::Authenticate(
         }
 
         StatementHandle statement(connection.get());
-        const std::string callText = "{CALL " + procedureName_ + "(?,?,?,?,?,?)}";
+        const std::string callText =
+            "{CALL " + std::string(procedureName) + "(?,?,?,?,?,?)}";
         auto callTextWide = ToSqlWide(callText);
         if (!Succeeded(SQLPrepareW(statement.get(), callTextWide.data(), SQL_NTS))) {
             LogDiagnostic(SQL_HANDLE_STMT, statement.get(), "SQLPrepareW");
@@ -177,10 +201,10 @@ AuthResult SqlServerAccountRepository::Authenticate(
         };
 
         if (!bind(1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR,
-                  Protocol::TW2012::kUsernameWidth, username.data(),
+                  static_cast<SQLULEN>(usernameWidth), username.data(),
                   static_cast<SQLLEN>(username.size() * sizeof(SQLWCHAR)), &usernameIndicator) ||
             !bind(2, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR,
-                  Protocol::TW2012::kSerialWidth, serial.data(),
+                  static_cast<SQLULEN>(passwordWidth), serial.data(),
                   static_cast<SQLLEN>(serial.size() * sizeof(SQLWCHAR)), &serialIndicator) ||
             !bind(3, SQL_PARAM_OUTPUT, SQL_C_SLONG, SQL_INTEGER,
                   0, &userNo, sizeof(userNo), &userNoIndicator) ||

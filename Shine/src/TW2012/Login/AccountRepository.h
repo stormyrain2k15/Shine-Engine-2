@@ -22,5 +22,8 @@ class IAccountRepository {
 public:
     virtual ~IAccountRepository() = default;
     virtual AuthResult Authenticate(const Protocol::TW2012::TwLoginIdentity& identity) = 0;
+    virtual AuthResult AuthenticateAra(const Protocol::TW2012::TwLoginIdentity& identity) {
+        return Authenticate(identity);
+    }
 };
 }

@@ -185,7 +185,7 @@ void Session::CaptureAra2016RegionalLogin(const Protocol::Frame& frame) {
     TwLoginIdentity identity;
     identity.username = request.userName;
     identity.serial = request.passwordField;
-    const auto result = accounts_.Authenticate(identity);
+    const auto result = accounts_.AuthenticateAra(identity);
 
     if (result.status == AuthStatus::Accepted) {
         const auto liveWorlds = worlds_.snapshot();
