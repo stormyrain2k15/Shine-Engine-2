@@ -26,6 +26,15 @@ public:
         std::uint16_t clientHandle,
         std::uint32_t userNo,
         std::string_view userId) = 0;
+
+    [[nodiscard]] virtual std::optional<ByteVector> PrepareAraTransfer(
+        std::uint8_t,
+        std::uint16_t,
+        std::uint32_t,
+        std::string_view,
+        std::string_view) {
+        return std::nullopt;
+    }
 };
 
 }
