@@ -5,6 +5,7 @@
 #include "TW2012/Login/Session.h"
 #include "TW2012/FakeAccountRepository.h"
 #include "TW2012/FakeConnection.h"
+#include "TW2012/FakeWorldTransferBroker.h"
 
 #include <algorithm>
 #include <array>
@@ -63,6 +64,11 @@ void SelectAra(Login::Session& session) {
 int main() {
     using namespace Shine;
 
+    static_assert(TW::kWorldSelectRequest.wire == 0x0C0B);
+    static_assert(TW::kWorldSelectAck.wire == 0x0C0C);
+    static_assert(TW::kWorldSelectAckPayloadSize == 83);
+    static_assert(TW::kWorldTransferGuidWidth == 64);
+
     {
         Tests::FakeConnection connection;
         Tests::FakeAccountRepository accounts;
@@ -110,6 +116,48 @@ int main() {
         CHECK(session.authenticated());
         CHECK(session.accountId() == 88);
         CHECK(DecodeSent(connection.sent.back()).opcode == 0x0C0A);
+    }
+
+    {
+        Tests::FakeConnection connection;
+        Tests::FakeAccountRepository accounts;
+        accounts.next = Login::AuthResult{Login::AuthStatus::Accepted, 91};
+        Tests::FakeWorldTransferBroker transfers;
+        transfers.endpoint = Login::WorldEndpoint{
+            0, TW::WorldStatus::Low, "127.0.0.1", 9110};
+        auto worlds = Worlds();
+        Login::Session session(connection, accounts, worlds, 291, {}, &transfers, 0x4321);
+        SelectAra(session);
+        session.OnFrame(Protocol::Frame{
+            ARA::kRegionalLoginRequestWire,
+            LoginPayload("aqua2", "provider-token-field")});
+        CHECK(session.authenticated());
+
+        session.OnFrame(Protocol::Frame{TW::kWorldSelectRequest.wire, ByteVector{0}});
+
+        CHECK(!connection.closed);
+        CHECK(transfers.findCalls == 1);
+        CHECK(transfers.prepareCalls == 1);
+        CHECK(transfers.lastWorldId == 0);
+        CHECK(transfers.lastClientHandle == 0x4321);
+        CHECK(transfers.lastAccountId == 91);
+        CHECK(transfers.lastUserId == "aqua2");
+        CHECK(transfers.lastGuid == transfers.nextValidation);
+
+        const auto ack = DecodeSent(connection.sent.back());
+        CHECK(ack.opcode == TW::kWorldSelectAck.wire);
+        CHECK(ack.payload.size() == TW::kWorldSelectAckPayloadSize);
+        if (ack.payload.size() == TW::kWorldSelectAckPayloadSize) {
+            CHECK(ack.payload[0] == static_cast<Byte>(TW::WorldStatus::Low));
+            const std::string host = "127.0.0.1";
+            CHECK(std::equal(host.begin(), host.end(), ack.payload.begin() + 1));
+            CHECK(ack.payload[17] == 0x96);
+            CHECK(ack.payload[18] == 0x23);
+            CHECK(std::equal(
+                transfers.nextValidation.begin(),
+                transfers.nextValidation.end(),
+                ack.payload.begin() + 19));
+        }
     }
 
     struct FailureCase {
