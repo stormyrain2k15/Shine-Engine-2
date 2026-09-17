@@ -64,5 +64,6 @@ private:
     bool closed_{false};
     std::uint32_t accountId_{};
     std::string authenticatedUserId_;
+    std::string authenticatedSpawnApps_;
 };
 }
