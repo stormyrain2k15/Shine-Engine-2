@@ -19,10 +19,12 @@ public:
     bool prepareResult{true};
     int findCalls{};
     int prepareCalls{};
+    int araPrepareCalls{};
     std::uint8_t lastWorldId{};
     std::uint16_t lastClientHandle{};
     std::uint32_t lastAccountId{};
     std::string lastUserId;
+    std::string lastSpawnApps;
     ByteVector lastGuid;
     ByteVector nextValidation;
 
