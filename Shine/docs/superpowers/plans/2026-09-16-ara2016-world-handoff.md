@@ -4,7 +4,7 @@
 
 **Goal:** Add the native Ara 2016 Login↔WorldManager and client→WorldManager handoff wire shapes without replacing or widening any earlier client profile.
 
-**Architecture:** Keep the existing normalized transfer core and add an Ara 2016 wire adapter. The Login session already identifies Ara before authentication; that generation must travel with transfer preparation so Login can emit the 347-byte `WILLLOGIN_REQ`, WorldManager can return the 348-byte append-only ACK, and the WM player endpoint can consume the 320-byte `LOGINWORLD_REQ`. TW2012/TAW2009/BK2006/Shine2005 remain separate unchanged wire paths.
+**Architecture:** Keep the existing normalized transfer core and add an Ara 2016 wire adapter. The Login session already identifies Ara before authentication; that generation must travel through `WorldControlHub` into the native Login↔WM S2S hub so Login emits the 347-byte `WILLLOGIN_REQ`, WorldManager returns the 348-byte append-only ACK, and the WM player endpoint consumes the 320-byte `LOGINWORLD_REQ`. TW2012/TAW2009/BK2006/Shine2005 remain separate unchanged wire paths.
 
 **Tech Stack:** C++20, CMake/CTest, existing Shine `Result`, `ByteVector`, frame codec, GitHub Actions Linux + Windows x64.
 
@@ -31,27 +31,13 @@
 
 **Interfaces:**
 - Produces `Ara2016::WillLoginRequest`, `Ara2016::WillLoginAck`, `Ara2016::LoginWorldRequest`.
-- Produces `EncodeWillLoginRequest`, `DecodeWillLoginRequest`, `EncodeWillLoginAck`, `DecodeWillLoginAck`, `ParseLoginWorldRequest`.
+- Produces `EncodeWillLoginRequest`, `DecodeWillLoginRequest`, `EncodeWillLoginAck`, `DecodeWillLoginAck`, `EncodeLoginWorldRequest`, `ParseLoginWorldRequest`.
 
-- [ ] **Step 1: Write failing byte-contract tests**
-
-Test exact opcodes, sizes, every boundary offset, append-only ACK byte at 347, malformed lengths, and exact validation round-trip.
-
-- [ ] **Step 2: Run CI and verify RED**
-
-Expected: build failure because `Protocol/Ara2016/WorldHandoffPackets.h` does not exist.
-
-- [ ] **Step 3: Implement the minimal exact codec**
-
-Use fixed-width arrays and LE helpers. Reject over-width textual inputs rather than silently creating a different shape.
-
+- [x] **Step 1: Write failing byte-contract tests**
+- [x] **Step 2: Run CI and verify RED** — failed at the intended missing-header boundary.
+- [x] **Step 3: Implement the minimal exact codec**
 - [ ] **Step 4: Run CI and verify GREEN on Linux and Windows**
-
-Expected: all existing tests plus `Ara2016WorldHandoffPacketTests` pass.
-
-- [ ] **Step 5: Commit**
-
-Commit message: `feat: add Ara 2016 world handoff codecs`.
+- [x] **Step 5: Commit** — `feat: add Ara 2016 world handoff codecs`.
 
 ### Task 2: Carry Ara transfer metadata through Login→WM S2S
 
@@ -59,19 +45,23 @@ Commit message: `feat: add Ara 2016 world handoff codecs`.
 - Modify: `Shine/src/TW2012/Login/WorldTransferBroker.h`
 - Modify: `Shine/src/TW2012/Login/Session.h`
 - Modify: `Shine/src/TW2012/Login/Session.cpp`
+- Modify: `Shine/src/TW2012/Login/WorldControlHub.h`
+- Modify: `Shine/src/TW2012/Login/WorldControlHub.cpp`
 - Modify: `Shine/src/TW2012/Login/WorldManagerS2SHub.h`
 - Modify: `Shine/src/TW2012/Login/WorldManagerS2SHub.cpp`
+- Modify: `Shine/src/TW2012/Login/Server.cpp`
 - Modify: `Shine/tests/TW2012/FakeWorldTransferBroker.h`
 - Modify: `Shine/tests/Ara2016/LoginSessionTests.cpp`
 - Add/update focused S2S tests under `Shine/tests/TW2012/` as needed.
 
 **Interfaces:**
-- Extend transfer preparation with an explicit wire-generation/profile value and Ara `spawnApps`; do not infer Ara from string lengths.
-- Normalize successful ACK back to the existing 64-byte validation return value.
+- Add an explicit transfer wire profile/generation plus `spawnApps`; never infer Ara from account-name length or packet contents.
+- Preserve the existing old-profile transfer behavior by selecting the old 89/90-byte codec unless the Session explicitly requests Ara 2016.
+- Normalize successful ACK back to the same 64-byte validation returned to `Session::HandleWorldSelect`.
 
 - [ ] **Step 1: Add RED tests proving an Ara Session requests Ara transfer format and preserves `spawnapps`**
 - [ ] **Step 2: Run CI and verify only the new contract fails**
-- [ ] **Step 3: Add the smallest profile-aware broker request type and Ara 347/348 encode/decode branch**
+- [ ] **Step 3: Add the smallest profile-aware broker request and Ara 347/348 encode/decode branch through `WorldControlHub` and `WorldManagerS2SHub`**
 - [ ] **Step 4: Run full Linux + Windows CI**
 - [ ] **Step 5: Commit as `feat: route Ara transfers over native WM S2S`**
 
