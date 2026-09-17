@@ -36,7 +36,7 @@
 - [x] **Step 1: Write failing byte-contract tests**
 - [x] **Step 2: Run CI and verify RED** — failed at the intended missing-header boundary.
 - [x] **Step 3: Implement the minimal exact codec**
-- [ ] **Step 4: Run CI and verify GREEN on Linux and Windows**
+- [x] **Step 4: Run CI and verify GREEN on Linux and Windows**
 - [x] **Step 5: Commit** — `feat: add Ara 2016 world handoff codecs`.
 
 ### Task 2: Carry Ara transfer metadata through Login→WM S2S
@@ -59,11 +59,11 @@
 - Preserve the existing old-profile transfer behavior by selecting the old 89/90-byte codec unless the Session explicitly requests Ara 2016.
 - Normalize successful ACK back to the same 64-byte validation returned to `Session::HandleWorldSelect`.
 
-- [ ] **Step 1: Add RED tests proving an Ara Session requests Ara transfer format and preserves `spawnapps`**
-- [ ] **Step 2: Run CI and verify only the new contract fails**
-- [ ] **Step 3: Add the smallest profile-aware broker request and Ara 347/348 encode/decode branch through `WorldControlHub` and `WorldManagerS2SHub`**
-- [ ] **Step 4: Run full Linux + Windows CI**
-- [ ] **Step 5: Commit as `feat: route Ara transfers over native WM S2S`**
+- [x] **Step 1: Add RED tests proving an Ara Session requests Ara transfer format and preserves `spawnapps`**
+- [x] **Step 2: Run CI and verify only the new contract fails**
+- [x] **Step 3: Add the smallest profile-aware broker request and Ara 347/348 encode/decode branch through `WorldControlHub` and `WorldManagerS2SHub`**
+- [x] **Step 4: Run full Linux + Windows CI**
+- [x] **Step 5: Commit as `feat: route Ara transfers over native WM S2S`**
 
 ### Task 3: Add Ara WorldManager player profile and 320-byte LOGINWORLD
 
@@ -83,11 +83,11 @@
 - Ara registry consume compares full logical user identity plus exact 64-byte validation, then consumes once.
 - Ara roster adaptation remains identity only if tests/evidence show no required 2016 roster conversion at this seam.
 
-- [ ] **Step 1: Add RED config/profile/parser/consume tests**
-- [ ] **Step 2: Verify RED**
-- [ ] **Step 3: Implement Ara profile and 320-byte LOGINWORLD consumption**
+- [x] **Step 1: Add RED config/profile/parser/consume tests**
+- [x] **Step 2: Verify RED**
+- [x] **Step 3: Implement Ara profile and 320-byte LOGINWORLD consumption**
 - [ ] **Step 4: Run full Linux + Windows CI**
-- [ ] **Step 5: Commit as `feat: add Ara WorldManager handoff profile`**
+- [x] **Step 5: Commit as `feat: add Ara WorldManager handoff profile`**
 
 ### Task 4: Runtime checkpoint
 
