@@ -110,6 +110,17 @@ int main() {
         CHECK(parsedLegacyMapLogin.value().checksum.empty());
     }
 
+    // Both supported wire layouts are exact: never accept a truncated
+    // legacy request, an extra legacy byte, or a partial checksum trailer.
+    ByteVector truncatedLegacyMapLogin(kMapLoginChecksumOffset - 1U, 0x00);
+    CHECK(!ParseMapLoginRequest(truncatedLegacyMapLogin).ok());
+
+    ByteVector extendedLegacyMapLogin(kMapLoginChecksumOffset + 1U, 0x00);
+    CHECK(!ParseMapLoginRequest(extendedLegacyMapLogin).ok());
+
+    ByteVector partialChecksumMapLogin(kMapLoginRequestPayloadSize - 2U, 0x00);
+    CHECK(!ParseMapLoginRequest(partialChecksumMapLogin).ok());
+
     ByteVector shortMapLogin(kMapLoginRequestPayloadSize - 1U, 0x00);
     CHECK(!ParseMapLoginRequest(shortMapLogin).ok());
 
